@@ -1,7 +1,7 @@
 // Starts the finished app, as someone who just downloaded it would, and uses it for real:
 //   node scripts/try-app.mjs <path to the app's program> <folder for results> [project folder, to run from source]
 // Every kind of work is done once through the window. Any failure ends with exit code 1.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -23,10 +23,18 @@ let said = '';
 child.stdout.on('data', (d) => { said += d; }); child.stderr.on('data', (d) => { said += d; });
 child.on('error', (e) => { console.log('THE APP COULD NOT START:', e.message); process.exit(1); });
 child.on('exit', (code, signal) => { if (!closing) { console.log('THE APP CLOSED BY ITSELF', code, signal, said.slice(-2000)); process.exit(1); } });
-let closing = false, ws, n = 0;
+let closing = false, stuck = false, ws, n = 0;
+// Says where the app is stuck. macOS can look inside a running program and list what it is busy with.
+function frozen(method) {
+  if (stuck || closing) return;
+  stuck = true;
+  console.log('THE APP IS FROZEN at', method, said.slice(-1500));
+  if (process.platform !== 'darwin') return;
+  try { execFileSync('/usr/bin/sample', [String(child.pid), '2', '-mayDie', '-file', path.join(work, 'frozen.txt')], { timeout: 60000, stdio: 'ignore' }); console.log(fs.readFileSync(path.join(work, 'frozen.txt'), 'utf8').split('\n').slice(0, 130).join('\n')); } catch (e) { console.log('no report', e.message); }
+}
 const waiting = new Map();
 const cdp = (method, params = {}) => new Promise((ok, no) => {
-  const id = ++n, timer = setTimeout(() => no(new Error(`no answer to ${method}`)), 30000);
+  const id = ++n, timer = setTimeout(() => { frozen(method); no(new Error(`no answer to ${method}`)); }, 30000);
   waiting.set(id, (m) => { clearTimeout(timer); if (m.error) no(new Error(m.error.message)); else ok(m.result); });
   ws.send(JSON.stringify({ id, method, params }));
 });
@@ -66,6 +74,7 @@ try {
   ];
   fs.copyFileSync(f('clip 100% %03d é.mp4'), f('clip.mp4'));
   for (const [tool, names, options, want] of jobs) {
+    if (stuck) break;
     const began = Date.now(), before = new Set(fs.readdirSync(saves));
     try {
       await ev(`(async()=>{for(const i of [...items.values()])await morph.remove(i.id);choose(${JSON.stringify(tool)},true);Object.assign(settings.options[tool.id],${JSON.stringify(options)});await keepOptions();drawOptions()})()`);
@@ -86,6 +95,7 @@ try {
       if (/edit-video|resize-image/.test(tool)) { await sleep(700); await shot(`${tool}${options.model ? `-${options.model}` : ''}`); }
     } catch (e) { problems.push(`${tool}: ${e.message}`); console.log('FAIL ', tool, e.message); await shot(`failed-${tool}`); }
   }
+  if (stuck) throw new Error('the app froze');
   // The smallest window, light: nothing may be cut off.
   await cdp('Page.bringToFront');
   await ev("document.getElementById('theme').click()");
