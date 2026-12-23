@@ -1,0 +1,81 @@
+{
+  "name": "morph",
+  "productName": "Morph",
+  "version": "1.5.0",
+  "description": "Convert videos, audio, pictures and PDFs on your own computer.",
+  "author": "Morph",
+  "license": "MIT",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "parts": "node scripts/get-parts.mjs",
+    "try": "node scripts/try-app.mjs",
+    "icon": "electron scripts/make-icon.js",
+    "build": "electron-builder --win zip --x64 --publish never",
+    "build:win": "electron-builder --win nsis zip --x64 --publish never",
+    "build:mac": "electron-builder --mac dmg --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "pdf-lib": "1.17.1"
+  },
+  "build": {
+    "appId": "app.morph.converter",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/ai",
+        "to": "ai"
+      },
+      {
+        "from": "THIRD-PARTY.md",
+        "to": "THIRD-PARTY.md"
+      }
+    ],
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "icon": "build/morph.ico",
+      "artifactName": "Morph-${version}-Windows.${ext}",
+      "extraResources": [
+        {
+          "from": "vendor/win",
+          "to": "bin"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Morph-${version}-Windows-Setup.${ext}"
+    },
+    "mac": {
+      "icon": "build/icon-mac.png",
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "Morph-${version}-Mac-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "vendor/mac-${arch}",
+          "to": "bin"
+        }
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

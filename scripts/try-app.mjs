@@ -1,0 +1,112 @@
+// Starts the finished app, as someone who just downloaded it would, and uses it for real:
+//   node scripts/try-app.mjs <path to the app's program> <folder for results> [project folder, to run from source]
+// Every kind of work is done once through the window. Any failure ends with exit code 1.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+
+const { make, ff, describe } = createRequire(import.meta.url)('../test/samples.js');
+const [exe, given, source] = process.argv.slice(2);
+const work = path.resolve(given), saves = path.join(work, 'saves'), data = path.join(work, 'data'), samples = path.join(work, 'samples');
+fs.rmSync(work, { recursive: true, force: true });
+for (const d of [saves, data, samples]) fs.mkdirSync(d, { recursive: true });
+fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ folder: saves, theme: 'dark', tool: 'mp4-gif' }));
+const f = make(samples);
+ff('-i', f('photo.jpg'), '-vf', 'scale=200:-2', f('small.jpg'));
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const problems = [];
+const port = 9300 + Math.floor(Math.random() * 600);
+const child = spawn(exe, [...(source ? [path.resolve(source)] : []), `--remote-debugging-port=${port}`, `--user-data-dir=${data}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], { stdio: ['ignore', 'pipe', 'pipe'] });
+let said = '';
+child.stdout.on('data', (d) => { said += d; }); child.stderr.on('data', (d) => { said += d; });
+child.on('error', (e) => { console.log('THE APP COULD NOT START:', e.message); process.exit(1); });
+child.on('exit', (code, signal) => { if (!closing) { console.log('THE APP CLOSED BY ITSELF', code, signal, said.slice(-2000)); process.exit(1); } });
+let closing = false, ws, n = 0;
+const waiting = new Map();
+const cdp = (method, params = {}) => new Promise((ok, no) => {
+  const id = ++n, timer = setTimeout(() => no(new Error(`no answer to ${method}`)), 30000);
+  waiting.set(id, (m) => { clearTimeout(timer); if (m.error) no(new Error(m.error.message)); else ok(m.result); });
+  ws.send(JSON.stringify({ id, method, params }));
+});
+const ev = async (expression) => {
+  const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(`${expression.slice(0, 90)}: ${r.exceptionDetails.exception?.description}`);
+  return r.result.value;
+};
+const until = async (expression, seconds, what) => { for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(100)) if (await ev(expression)) return; throw new Error(`waited too long for ${what}`); };
+const shot = async (name) => { try { fs.writeFileSync(path.join(work, `${name}.png`), Buffer.from((await cdp('Page.captureScreenshot')).data, 'base64')); } catch (e) { console.log('no picture of', name, e.message); } };
+
+try {
+  let page;
+  for (let i = 0; i < 150 && !page; i++) { await sleep(400); try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page' && x.url.includes('renderer')); } catch { /* not open yet */ } }
+  if (!page) throw new Error(`no window appeared. ${said.slice(-1500)}`);
+  ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no connection')); });
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id) { waiting.get(d.id)?.(d); waiting.delete(d.id); }
+    if (d.method === 'Runtime.exceptionThrown') problems.push(`window error: ${d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text}`);
+  };
+  await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('DOM.enable');
+  await until("document.body.dataset.ready==='1'", 30, 'the window to be ready');
+  await until("!/Starting/.test(document.getElementById('safety-title').textContent)", 60, 'the safety check');
+  console.log('safety:', await ev("document.getElementById('safety-title').textContent+' / '+document.getElementById('safety-text').textContent"));
+  await sleep(800); await shot('home');
+
+  // tool, files, chosen options, and what the result must contain
+  const jobs = [
+    ['mp4-gif', ['clip.mp4'], { width: '320' }, /gif/], ['mov-mp4', ['iphone hdr.mov'], { quality: 'high' }, /h264/], ['mp4-webm', ['silent.mp4'], {}, /vp9/],
+    ['mp4-mp3', ['clip.mp4'], {}, /mp3/], ['wav-flac', ['tone.wav'], {}, /flac/], ['crop-audio', ['beep.wav'], {}, /Audio/],
+    ['heic-jpg', ['IMG_0001.HEIC'], {}, /400x512/], ['png-webp', ['see through.png'], {}, /webp/], ['svg-png', ['logo.svg'], {}, /png/], ['avif-jpg', ['new.avif'], {}, /400x300/],
+    ['jpg-pdf', ['photo.jpg', 'sideways.jpg'], {}, null], ['pdf-png', ['PDF'], { dpi: '100' }, /png/],
+    ['edit-video', ['halves.mp4'], {}, /h264/], ['resize-image', ['photo.jpg'], { method: 'plain', percent: 50 }, /200x150/],
+    ['resize-image', ['small.jpg'], { method: 'ai', times: '2', model: 'fast' }, /400x300/], ['resize-image', ['small.jpg'], { method: 'ai', times: '4', model: 'best' }, /800x600/],
+  ];
+  fs.copyFileSync(f('clip 100% %03d é.mp4'), f('clip.mp4'));
+  for (const [tool, names, options, want] of jobs) {
+    const began = Date.now(), before = new Set(fs.readdirSync(saves));
+    try {
+      await ev(`(async()=>{for(const i of [...items.values()])await morph.remove(i.id);choose(${JSON.stringify(tool)},true);Object.assign(settings.options[tool.id],${JSON.stringify(options)});await keepOptions();drawOptions()})()`);
+      await until('items.size===0', 10, 'the list to empty');
+      const paths = names.map((x) => (x === 'PDF' ? path.join(saves, fs.readdirSync(saves).find((s) => s.endsWith('.pdf'))) : f(x)));
+      const { root } = await cdp('DOM.getDocument'), { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#picker' });
+      await cdp('DOM.setFileInputFiles', { nodeId, files: paths });
+      await until(`items.size===${names.length}&&[...items.values()].every(i=>/ready|failed/.test(i.state))`, 60, 'the files to be checked');
+      if (tool === 'edit-video' || tool === 'resize-image') { await until("document.getElementById('stage').classList.contains('ready')", 40, 'the preview'); await sleep(400); }
+      await ev("document.getElementById('go').click()");
+      await until("[...items.values()].every(i=>/done|failed/.test(i.state))", 240, 'the result');
+      const bad = await ev("[...items.values()].map(i=>i.error).filter(Boolean).join('; ')");
+      if (bad) throw new Error(bad);
+      const made = fs.readdirSync(saves).filter((x) => !before.has(x) && !x.startsWith('.')).map((x) => path.join(saves, x)).map((x) => (fs.statSync(x).isDirectory() ? path.join(x, fs.readdirSync(x)[0]) : x));
+      if (!made.length) throw new Error('nothing was saved');
+      if (want && !want.test(describe(made[0]))) throw new Error(`the result is wrong: ${describe(made[0]).slice(-400)}`);
+      console.log('ok   ', tool, options.model ? `AI ${options.model} ${options.times}x` : '', `${Date.now() - began} ms`);
+      if (/edit-video|resize-image/.test(tool)) { await sleep(700); await shot(`${tool}${options.model ? `-${options.model}` : ''}`); }
+    } catch (e) { problems.push(`${tool}: ${e.message}`); console.log('FAIL ', tool, e.message); await shot(`failed-${tool}`); }
+  }
+  // The smallest window, light: nothing may be cut off.
+  await cdp('Page.bringToFront');
+  await ev("document.getElementById('theme').click()");
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 980, height: 680, deviceScaleFactor: 1, mobile: false });
+  const off = "Math.round(Math.abs(document.querySelector('.nav-pill').getBoundingClientRect().top-document.querySelector('.nav-item[aria-current=true]').getBoundingClientRect().top))";
+  for (let i = 0; i < 6; i++) { await sleep(500); if (process.env.WATCH) console.log('highlight is off by', await ev(off)); }
+  // A window covered by others stops drawing, and then this proves nothing.
+  const seen = await ev('document.visibilityState');
+  if (process.env.WATCH) console.log('window is', seen, 'in front', await ev('document.hasFocus()'));
+  if (seen === 'visible' && await ev(off) > 1) problems.push('the sidebar highlight is in the wrong place after the window changed size');
+  await shot('smallest');
+  const cut = await ev("JSON.stringify([...document.querySelectorAll('.side *, .bench *')].filter(e=>e.checkVisibility({visibilityProperty:true,opacityProperty:true})&&!e.closest('svg')&&e.getBoundingClientRect().width&&(e.getBoundingClientRect().right>innerWidth+1)).map(e=>e.id||e.className))");
+  if (cut !== '[]') problems.push(`cut off in the smallest window: ${cut}`);
+} catch (e) { problems.push(e.message); await shot('failed'); }
+
+closing = true;
+// Closing the window the normal way also proves the app can quit.
+try { await ev('window.close()'); } catch { /* it closed before it could answer */ }
+for (let i = 0; i < 40 && child.exitCode === null && child.signalCode === null; i++) await sleep(250);
+if (child.exitCode === null && child.signalCode === null) { problems.push('the app did not quit'); child.kill('SIGKILL'); }
+const upset = said.split('\n').filter((l) => /upscaler:|Uncaught|Unhandled/.test(l));
+if (upset.length) console.log('the app said:\n' + upset.slice(0, 12).join('\n'));
+console.log(problems.length ? `\n${problems.length} PROBLEM(S)\n${problems.join('\n')}` : '\nEverything worked.');
+process.exit(problems.length ? 1 : 0);

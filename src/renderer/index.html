@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' morph-media:; media-src morph-media:">
+  <title>Morph</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <defs>
+      <linearGradient id="purple" x1="197.16" y1="-53.82" x2="882.84" y2="1133.82" gradientUnits="userSpaceOnUse"><stop stop-color="#6831fe"/><stop offset="1" stop-color="#a951f5"/></linearGradient>
+      <symbol id="i-all" viewBox="0 0 20 20"><rect x="3" y="3" width="5.5" height="5.5" rx="1.8"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.8"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1.8"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="2.75"/></symbol>
+      <symbol id="i-video" viewBox="0 0 20 20"><rect x="2.5" y="4.5" width="10.5" height="11" rx="2.8"/><path d="m13 9 3.6-2.3a.6.6 0 0 1 .9.5v5.6a.6.6 0 0 1-.9.5L13 11"/></symbol>
+      <symbol id="i-audio" viewBox="0 0 20 20"><path d="M3 8.5v3M6.5 5.5v9M10 3v14M13.500 6.500v7M17 8.500v3"/></symbol>
+      <symbol id="i-image" viewBox="0 0 20 20"><rect x="2.500" y="3.500" width="15" height="13" rx="3"/><circle cx="7" cy="7.800" r="1.300"/><path d="m3 14 3.700-3.300a1.500 1.500 0 0 1 2 0L11 12.800l1.600-1.500a1.500 1.500 0 0 1 2 0l2.700 2.500"/></symbol>
+      <symbol id="i-document" viewBox="0 0 20 20"><path d="M11.500 2.500H7A2.500 2.500 0 0 0 4.500 5v10A2.500 2.500 0 0 0 7 17.500h6a2.500 2.500 0 0 0 2.500-2.500V6.500z"/><path d="M11.500 2.500V5A1.500 1.500 0 0 0 13 6.500h2.500M7.500 10.500h5M7.500 13.500h3"/></symbol>
+      <symbol id="i-search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.500"/><path d="m13.200 13.200 3.800 3.800"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 20 20"><path d="M4 10h12M11.500 5.500 16 10l-4.500 4.500"/></symbol>
+      <symbol id="i-swap" viewBox="0 0 20 20"><path d="M3.500 7h12M12.500 4l3 3-3 3M16.500 13h-12M7.500 10l-3 3 3 3"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+      <symbol id="i-close" viewBox="0 0 20 20"><path d="m5.500 5.500 9 9M14.500 5.500l-9 9"/></symbol>
+      <symbol id="i-check" viewBox="0 0 20 20"><path d="m4.500 10.500 3.700 3.700 7.300-8"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 20 20"><path d="M10 2.500 4 4.800v4.700c0 3.700 2.500 6.700 6 8 3.500-1.300 6-4.300 6-8V4.800z"/><path d="m7.500 9.800 1.800 1.800 3.300-3.500"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 20 20"><path d="M10 2.500 4 4.800v4.700c0 3.700 2.500 6.700 6 8 3.500-1.300 6-4.300 6-8V4.800z"/><path d="M10 6.500v4M10 13v.1"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 20 20"><path d="M2.500 6.500A2.500 2.500 0 0 1 5 4h2.600c.6 0 1.200.3 1.600.7l.9.900c.4.400 1 .7 1.600.7H15a2.500 2.500 0 0 1 2.500 2.500v5A2.500 2.500 0 0 1 15 16.300H5a2.500 2.500 0 0 1-2.500-2.500z"/></symbol>
+      <symbol id="i-open" viewBox="0 0 20 20"><path d="M6 14 14 6M7.500 6H14v6.500"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.300"/><path d="M10 2.500v1.700M10 15.800v1.700M2.500 10h1.700M15.800 10h1.700M4.700 4.700l1.200 1.200M14.100 14.100l1.200 1.200M4.700 15.300l1.200-1.200M14.100 5.900l1.200-1.200"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 20 20"><path d="M16.500 11.800A7 7 0 0 1 8.200 3.500a7 7 0 1 0 8.300 8.300z"/></symbol>
+      <symbol id="i-play" viewBox="0 0 20 20"><path d="M7 4.800v10.400a.8.800 0 0 0 1.200.7l8.300-5.200a.8.800 0 0 0 0-1.400L8.200 4.100a.8.800 0 0 0-1.200.7z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 20 20"><path d="M7 4.500v11M13 4.500v11"/></symbol>
+      <symbol id="i-back" viewBox="0 0 20 20"><path d="M16 10H4M8.500 5.500 4 10l4.500 4.500"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 20 20"><path d="M3.500 6.500h7M14.500 6.500h2M3.500 13.500h2M9.500 13.500h7"/><circle cx="12.500" cy="6.500" r="2"/><circle cx="7.500" cy="13.500" r="2"/></symbol>
+      <symbol id="i-edit-video" viewBox="0 0 20 20"><rect x="2.500" y="7.500" width="15" height="9" rx="2.500"/><path d="M2.800 7.500 16.500 3.800M6.500 6.500l1.300-2.900M11 5.300l1.300-2.900M8.800 10.300v3.400l3-1.700z"/></symbol>
+      <symbol id="i-resize-image" viewBox="0 0 20 20"><path d="M11.500 3.500h5v5M8.500 16.500h-5v-5M16.500 3.500l-5.500 5.500M3.500 16.500 9 11"/></symbol>
+      <symbol id="i-crop-audio" viewBox="0 0 20 20"><circle cx="5.500" cy="5.500" r="2.200"/><circle cx="5.500" cy="14.500" r="2.200"/><path d="m7.400 6.700 9.100 7.300M7.400 13.300 16.500 6"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="drag" aria-hidden="true"></div>
+
+  <aside class="side">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 1080 1080" aria-hidden="true"><rect class="mark-bg" width="1080" height="1080" rx="142.05"/><path class="mark-ink" d="M676.79,596.8c-13.97,25.26-36.36,55.44-61.33,69.66-31.56,17.98-69.29,10.41-92.84-16.85-18.56-21.48-25.52-48.11-30.8-75.59l-8.89-46.26c-2.09-10.88-6.42-21.07-12.32-30.12-9.25-14.16-25.29-20.33-41.51-15.51-10.11,3.01-18.92,8.72-26.55,16.1-26.41,25.53-40.47,66.27-39.24,102.91,1.26,37.4,16.21,63.93,22.54,97.9,4.59,24.63,1.51,49.44-9.84,71.56-21.56,42.02-66.4,57.8-111.85,47.1s-78-48.7-84.64-96.63c-2.12-15.3-2.25-29.61.31-44.99,13.04-78.25,68.4-152.11,133.25-195.93,18.96-12.8,38.92-22.48,60.62-28.73,19.04-5.47,38.1-6.1,57.14-1.48,18.45,4.48,33.31,15.27,44.57,30.42l14.06,23.17c-12.51-50.07-45.23-86.32-97.79-91.47-36.42-3.58-73.75,9.12-104.22,28.92-12.36,8.03-23.36,16.81-35.04,25.68-5.21,3.96-10.5,7.55-16.34,10.25-22.56,10.4-41.38-6.43-51.17-28.1-12.77-28.26-16.94-59.86-11.71-90.58,8.19-48.06,41.31-80.77,87.49-94.05,35.92-10.33,74.08-9.51,109.73,2.33,26.48,8.8,49.04,24.56,67.85,44.94,48.23,52.28,47.21,114.85,75.19,168.7,4.76,9.15,10.28,17.16,17.7,24.16,15.99,15.1,39.14,14.14,52.86-2.13l7.82-9.29c9.77-14.8,17.12-30.19,23.58-46.76l22.6-57.94c17.07-43.77,46.9-82.86,86.75-107.88,43.3-27.2,96.18-32.29,136.68.98,33.9,27.84,49.99,72.26,47.25,115.5-1.1,17.3-4.07,33.51-10.11,49.65l-18.35,49.02c-15.37,41.06-23.51,74.98-12.94,118.82,3.82,15.83,9.44,30.25,15.43,45.37,13.93,35.15,23.06,71.24,7.87,107.3-26.02,61.76-104.38,70.77-155.4,35.51-19.56-13.51-33.69-32.48-42.28-54.57-14.17-36.45-12.69-75.93,1.95-112.11,12.39-30.61,30.96-57.21,53.58-81.23,16.93-17.99,35.2-33.5,53.88-49.52l21.03-18.02c13.76-11.79,30.73-29,34.35-46.22,3.53-16.77-7.19-31.8-24.47-33.68-9.85-1.06-19.7,2.22-28.43,7.34-22.27,13.06-48.74,44.14-61.78,66.34l-35.46,60.39L676.79,596.8Z"/></svg>
+      <span>Morph</span>
+    </div>
+    <nav id="nav" aria-label="Categories"><span class="nav-pill" aria-hidden="true"></span></nav>
+    <div class="side-foot">
+      <div class="safety" id="safety">
+        <svg class="icon"><use href="#i-shield"/></svg>
+        <div><strong id="safety-title">Starting the scanner</strong><p id="safety-text">Every file is checked before it’s opened.</p></div>
+      </div>
+      <button class="ghost" id="theme"><svg class="icon"><use href="#i-sun"/></svg><span>Light theme</span></button>
+    </div>
+  </aside>
+
+  <main class="library">
+    <header class="library-head">
+      <h1 id="title">All tools</h1>
+      <label class="search">
+        <svg class="icon"><use href="#i-search"/></svg>
+        <input id="search" type="text" placeholder="Search, like “mov to mp4”" aria-label="Search converters" autocomplete="off" spellcheck="false">
+        <kbd>Ctrl K</kbd>
+        <button id="search-clear" class="mini" aria-label="Clear search"><svg class="icon"><use href="#i-close"/></svg></button>
+      </label>
+    </header>
+    <div class="pending" id="pending" hidden>
+      <p id="pending-text"></p>
+      <button class="ghost small" id="pending-cancel">Cancel</button>
+    </div>
+    <div class="shelves" id="shelves"></div>
+    <div class="nothing" id="nothing" hidden><h2 id="nothing-title"></h2><p>Try a format like PNG, or a word like “iPhone” or “music”.</p></div>
+  </main>
+
+  <section class="studio" id="studio" aria-label="Preview" inert>
+    <header class="studio-head">
+      <button class="ghost small" id="studio-back"><svg class="icon"><use href="#i-back"/></svg><span>All tools</span></button>
+      <h2 id="studio-name"></h2>
+      <p id="studio-sum"></p>
+    </header>
+    <div class="stage" id="stage">
+      <button class="empty-drop" id="empty">
+        <span class="drop-plus"><svg class="icon"><use href="#i-plus"/></svg></span>
+        <strong id="empty-title"></strong><span id="empty-text"></span>
+      </button>
+      <p class="stage-note" id="stage-note" role="status"></p>
+      <div class="was" id="was" aria-hidden="true"></div>
+      <div class="frame" id="frame">
+        <canvas class="backdrop" id="backdrop" aria-hidden="true"></canvas>
+        <video id="clip" preload="auto" disablepictureinpicture></video>
+        <img id="still" alt="">
+        <div class="after" id="after-box"><img id="after" alt=""></div>
+        <span class="divider" id="divider" role="slider" tabindex="0" aria-label="Before and after" aria-valuemin="0" aria-valuemax="100"><i></i></span>
+        <b class="tag tag-before">Before</b><b class="tag tag-after">After</b>
+        <div class="crop" id="crop" tabindex="0" role="group" aria-label="Crop frame. Use the arrow keys to move it."><i data-corner="nw"></i><i data-corner="ne"></i><i data-corner="sw"></i><i data-corner="se"></i></div>
+      </div>
+    </div>
+    <div class="trim" id="trim">
+      <button class="round" id="play"><svg class="icon"><use href="#i-play"/></svg></button>
+      <div class="track" id="track"><div class="strip" id="strip"></div><span class="kept" aria-hidden="true"></span><span class="needle" aria-hidden="true"></span><span class="grip" id="grip-from" role="slider" tabindex="0" aria-label="Start"></span><span class="grip" id="grip-to" role="slider" tabindex="0" aria-label="End"></span></div>
+      <div class="times"><label>From<input id="time-from"></label><label>To<input id="time-to"></label><button class="ghost small" id="trim-reset">Whole video</button></div>
+    </div>
+  </section>
+
+  <section class="bench" id="bench" aria-label="Converter">
+    <header class="bench-head">
+      <div id="bench-title">
+        <h2 class="pair" id="bench-pair"><span id="from"></span><svg class="icon"><use href="#i-arrow"/></svg><span class="sr">to</span><span id="to"></span></h2>
+        <p id="about"></p>
+      </div>
+      <button class="round" id="swap"><svg class="icon"><use href="#i-swap"/></svg></button>
+    </header>
+
+    <div class="bench-body">
+    <button class="drop" id="drop">
+      <span class="drop-plus"><svg class="icon"><use href="#i-plus"/></svg></span>
+      <span class="drop-words"><strong id="drop-title"></strong><span id="drop-text"></span></span>
+    </button>
+    <input type="file" id="picker" multiple hidden>
+
+    <ul class="files" id="files" aria-label="Files"></ul>
+
+    <div class="options" id="options"></div>
+    </div>
+    </div>
+
+    <footer class="bench-foot">
+      <button class="save-to" id="folder"><svg class="icon"><use href="#i-folder"/></svg><span>Save to <b id="folder-name"></b></span><em>Change</em></button>
+      <div class="actions">
+        <button class="round" id="side-action" aria-label="Cancel"><svg class="icon"><use href="#i-close"/></svg></button>
+        <button class="go" id="go"><span class="go-fill" aria-hidden="true"></span><span class="go-text" id="go-text"></span></button>
+      </div>
+    </footer>
+  </section>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script src="search.js"></script>
+  <script src="shape.js"></script>
+  <script src="studio.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
