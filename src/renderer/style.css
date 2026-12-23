@@ -389,6 +389,14 @@ kbd { font: 500 11.5px/1 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-s
 }
 /* On a Mac the window's own buttons sit at the top left. */
 :root[data-mac] .side { padding-top: 50px; }
+/* The Mac's own letters are a little wider, so small labels step down slightly to fit the same space. */
+:root[data-mac] body { letter-spacing: -.008em; }
+:root[data-mac] .option-head { font-size: 12.5px; gap: 10px; }
+:root[data-mac] :is(.option-head span:last-child, .file-status) { font-size: 11.8px; }
+:root[data-mac] .segments button { font-size: 12.5px; }
+:root[data-mac] .editor .segments button { font-size: 11.8px; }
+:root[data-mac] .search input { font-size: 13px; }
+:root[data-mac] .file-actions { gap: 2px; }
 @media (max-height: 800px) { :root[data-mac] nav { margin-top: 20px; } }
 @media (max-height: 740px) { :root[data-mac] nav { margin-top: 14px; gap: 0; } :root[data-mac] .safety { padding-block: 10px; } }
 @media (prefers-reduced-motion: reduce) {
