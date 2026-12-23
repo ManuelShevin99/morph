@@ -30,7 +30,7 @@ function frozen(method) {
   stuck = true;
   console.log('THE APP IS FROZEN at', method, said.slice(-1500));
   if (process.platform !== 'darwin') return;
-  try { execFileSync('/usr/bin/sample', [String(child.pid), '2', '-mayDie', '-file', path.join(work, 'frozen.txt')], { timeout: 60000, stdio: 'ignore' }); console.log(fs.readFileSync(path.join(work, 'frozen.txt'), 'utf8').split('\n').slice(0, 130).join('\n')); } catch (e) { console.log('no report', e.message); }
+  try { execFileSync('/usr/bin/sample', [String(child.pid), '1', '-mayDie', '-file', path.join(work, 'frozen.txt')], { timeout: 170000, stdio: 'ignore' }); console.log(fs.readFileSync(path.join(work, 'frozen.txt'), 'utf8').split('\n').slice(0, 130).join('\n')); } catch (e) { console.log('no report', e.message); }
 }
 const waiting = new Map();
 const cdp = (method, params = {}) => new Promise((ok, no) => {

@@ -59,7 +59,8 @@ function start() {
     send('item', item);
     const active = engine.active();
     if (win && !win.isDestroyed()) {
-      win.setProgressBar(active.length ? active.reduce((sum, i) => sum + i.percent, 0) / active.length / 100 : -1);
+      // Not on a Mac: drawing on the Dock icon can hang, and the whole app with it.
+      if (!MAC) win.setProgressBar(active.length ? active.reduce((sum, i) => sum + i.percent, 0) / active.length / 100 : -1);
       if (busy && !active.length && !win.isFocused()) win.flashFrame(true);
     }
     busy = active.length > 0;
