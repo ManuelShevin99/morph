@@ -38,6 +38,10 @@
       {
         "from": "THIRD-PARTY.md",
         "to": "THIRD-PARTY.md"
+      },
+      {
+        "from": "GPL-3.0.txt",
+        "to": "GPL-3.0.txt"
       }
     ],
     "electronLanguages": [

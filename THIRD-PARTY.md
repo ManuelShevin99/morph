@@ -1,6 +1,6 @@
 # Open-source software in Morph
 
-- **FFmpeg** (converts video, sound and pictures): GPLv3. Version 9.1. Windows build by Gyan Doshi, https://www.gyan.dev/ffmpeg/builds/. Mac builds by Martin Riedl, https://ffmpeg.martin-riedl.de. Source: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz. Licence: https://www.gnu.org/licenses/gpl-3.0.html
+- **FFmpeg** (converts video, sound and pictures): GPLv3. Version 9.1. Windows build by Gyan Doshi, https://www.gyan.dev/ffmpeg/builds/. Mac builds by Martin Riedl, https://ffmpeg.martin-riedl.de. Source: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz. Licence: GPL-3.0.txt, next to this file
 - **pdf-lib** (writes PDFs): MIT. https://github.com/Hopding/pdf-lib
 - **Electron** (the app window): MIT. https://github.com/electron/electron
 - **Real-ESRGAN** (the AI that enlarges pictures; models x4plus and general-x4v3, ONNX files prepared by Qualcomm AI Hub): BSD-3-Clause. https://github.com/xinntao/Real-ESRGAN
