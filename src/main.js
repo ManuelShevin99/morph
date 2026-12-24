@@ -40,7 +40,8 @@ const publicSettings = () => ({ ...settings, folder: folder() });
 const send = (channel, value) => { if (win && !win.isDestroyed()) win.webContents.send(channel, value); };
 
 function start() {
-  if (!MAC) app.setAppUserModelId('app.morph.converter');
+  // The Store gives its apps an id of their own.
+  if (!MAC && !process.windowsStore) app.setAppUserModelId('app.morph.converter');
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, allow) => allow(false));
   // Morph works entirely on this computer, so its window is never allowed online.
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_d, done) => done({ cancel: true }));

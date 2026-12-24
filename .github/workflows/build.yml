@@ -19,6 +19,7 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest, script: 'build:win' }
+          - { name: Windows-Store, os: windows-latest, script: 'build:store-test' }
           - { name: Mac-Apple-chip, os: macos-26, script: 'build:mac' }
           - { name: Mac-Intel, os: macos-26-intel, script: 'build:mac' }
     name: ${{ matrix.name }}
@@ -46,12 +47,16 @@ jobs:
       - run: npm run ${{ matrix.script }}
 
       - name: Install the download and use it (Windows)
-        if: runner.os == 'Windows'
+        if: matrix.name == 'Windows'
         run: |
           powershell -NoProfile -Command "Start-Process -Wait -FilePath (Get-Item dist/Morph-*-Windows-Setup.exe).FullName -ArgumentList '/S'"
           app="$(cygpath "$LOCALAPPDATA")/Programs/morph/Morph.exe"
           test -f "$app" || { ls -R "$(cygpath "$LOCALAPPDATA")/Programs" | head -40; exit 1; }
           node scripts/try-app.mjs "$(cygpath -w "$app")" tried
+      - name: Install the Store version and use it
+        if: matrix.name == 'Windows-Store'
+        shell: pwsh
+        run: ./scripts/try-store.ps1
       - name: Install the download and use it (Mac)
         if: runner.os == 'macOS'
         run: |
@@ -66,9 +71,12 @@ jobs:
         if: always()
         with:
           name: Pictures-${{ matrix.name }}
-          path: tried/*.png
+          path: |
+            tried/*.png
+            tried/certification.xml
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
+        if: matrix.name != 'Windows-Store'
         with:
           name: Morph-${{ matrix.name }}
           path: |

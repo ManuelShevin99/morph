@@ -1,5 +1,6 @@
 // Starts the finished app, as someone who just downloaded it would, and uses it for real:
 //   node scripts/try-app.mjs <path to the app's program> <folder for results> [project folder, to run from source]
+// An installed Store app is given as store:<its id>, and is opened the way the Start menu does.
 // Every kind of work is done once through the window. Any failure ends with exit code 1.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ import path from 'node:path';
 
 const { make, ff, describe } = createRequire(import.meta.url)('../test/samples.js');
 const [exe, given, source] = process.argv.slice(2);
-const work = path.resolve(given), saves = path.join(work, 'saves'), data = path.join(work, 'data'), samples = path.join(work, 'samples');
+const work = path.resolve(given), saves = path.join(work, 'saves'), data = exe.startsWith('store:') ? path.join(process.env.APPDATA, 'Morph') : path.join(work, 'data'), samples = path.join(work, 'samples');
 fs.rmSync(work, { recursive: true, force: true });
 for (const d of [saves, data, samples]) fs.mkdirSync(d, { recursive: true });
 fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ folder: saves, theme: 'dark', tool: 'mp4-gif' }));
@@ -18,11 +19,22 @@ ff('-i', f('photo.jpg'), '-vf', 'scale=200:-2', f('small.jpg'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const problems = [];
 const port = 9300 + Math.floor(Math.random() * 600);
-const child = spawn(exe, [...(source ? [path.resolve(source)] : []), `--remote-debugging-port=${port}`, `--user-data-dir=${data}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], { stdio: ['ignore', 'pipe', 'pipe'] });
+const store = exe.startsWith('store:');
+const flags = [`--remote-debugging-port=${port}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'];
+const child = store ? openStore(exe.slice(6)) : spawn(exe, [...(source ? [path.resolve(source)] : []), `--user-data-dir=${data}`, ...flags], { stdio: ['ignore', 'pipe', 'pipe'] });
+// A Store app is started by Windows, so all we get is its process number.
+function openStore(id) {
+  const pid = Number(execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(import.meta.dirname, 'open-store-app.ps1'), '-Id', id, '-Arguments', flags.join(' ')], { encoding: 'utf8' }).trim());
+  const app = { pid, exitCode: null, signalCode: null, kill: () => process.kill(pid) };
+  setInterval(() => { try { process.kill(pid, 0); } catch { if (app.exitCode === null) { app.exitCode = 0; if (!closing) { console.log('THE APP CLOSED BY ITSELF'); process.exit(1); } } } }, 250);
+  return app;
+}
 let said = '';
+if (!store) {
 child.stdout.on('data', (d) => { said += d; }); child.stderr.on('data', (d) => { said += d; });
 child.on('error', (e) => { console.log('THE APP COULD NOT START:', e.message); process.exit(1); });
 child.on('exit', (code, signal) => { if (!closing) { console.log('THE APP CLOSED BY ITSELF', code, signal, said.slice(-2000)); process.exit(1); } });
+}
 let closing = false, stuck = false, ws, n = 0;
 // Says where the app is stuck. macOS can look inside a running program and list what it is busy with.
 function frozen(method) {

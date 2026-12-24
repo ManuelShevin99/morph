@@ -3,4 +3,5 @@
 /vendor/
 /.tools/
 /tried/
+/store.json
 .DS_Store

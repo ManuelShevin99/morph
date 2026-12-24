@@ -49,13 +49,13 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
   await win.loadURL('about:blank');
   // margin is the empty space on each side, as a share of the full size
-  const draw = async (size, margin = 0, raw = false) => {
+  const draw = async (size, margin = 0, raw = false, width = size) => {
     const data = await win.webContents.executeJavaScript(`new Promise((ok, no) => {
       const i = new Image(); i.onerror = () => no(new Error('icon.svg could not be drawn'));
       i.onload = () => {
-        const c = document.createElement('canvas'); c.width = c.height = ${size};
+        const c = document.createElement('canvas'); c.width = ${width}; c.height = ${size};
         const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
-        const m = ${size * margin}; x.drawImage(i, m, m, ${size} - 2 * m, ${size} - 2 * m);
+        const m = ${size * margin}; x.drawImage(i, m + ${(width - size) / 2}, m, ${size} - 2 * m, ${size} - 2 * m);
         if (!${raw}) return ok(c.toDataURL('image/png'));
         let text = ''; for (const v of x.getImageData(0, 0, ${size}, ${size}).data) text += String.fromCharCode(v);
         ok(',' + btoa(text));
@@ -73,5 +73,13 @@ app.whenReady().then(async () => {
   // Windows remembers icons by file name, so each design also gets a name of its own.
   for (const f of fs.readdirSync(build)) if (/^morph-[0-9a-f]{8}\.ico$/.test(f)) fs.rmSync(path.join(build, f));
   fs.writeFileSync(path.join(build, `morph-${require('node:crypto').createHash('sha256').update(icon).digest('hex').slice(0, 8)}.ico`), icon);
+  // Pictures for the Microsoft Store version: tiles, and taskbar icons without a coloured plate behind them.
+  const store = path.join(build, 'appx'), save = async (name, ...how) => fs.writeFileSync(path.join(store, `${name}.png`), await draw(...how));
+  fs.mkdirSync(store, { recursive: true });
+  await save('StoreLogo', 50); await save('StoreLogo.scale-200', 100);
+  await save('Square44x44Logo', 44); await save('Square44x44Logo.scale-200', 88);
+  await save('Square150x150Logo', 150, 0.2); await save('Square150x150Logo.scale-200', 300, 0.2);
+  await save('Wide310x150Logo', 150, 0.2, false, 310); await save('Wide310x150Logo.scale-200', 300, 0.2, false, 620);
+  for (const size of [16, 24, 32, 48, 256]) for (const kind of ['', '_altform-unplated', '_altform-lightunplated']) await save(`Square44x44Logo.targetsize-${size}${kind}`, size);
   app.quit();
 }).catch((e) => { console.error(e); app.exit(1); });
