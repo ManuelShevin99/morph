@@ -87,7 +87,7 @@ class Guard {
     this.probing ||= (async () => {
       const probe = path.join(os.tmpdir(), `morph-check-${process.pid}-${Date.now()}.txt`);
       try {
-        await fs.promises.writeFile(probe, 'Morph safety check');
+        await fs.promises.writeFile(probe, 'MorphKit safety check');
         if ((await this.exec(probe)).code === 0) return 'Microsoft Defender';
       } catch { /* treated as off */ } finally { fs.promises.rm(probe, { force: true }).catch(() => {}); }
       this.probing = null; // it may only be busy, so ask again next time

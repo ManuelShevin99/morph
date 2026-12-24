@@ -1,4 +1,4 @@
-# Builds Morph on real Windows and Mac computers at GitHub, then installs each download and uses it.
+# Builds MorphKit on real Windows and Mac computers at GitHub, then installs each download and uses it.
 # Runs on every change. A version tag such as v1.5.0 also prepares a release, but only if everything passed.
 name: Build and test
 on:
@@ -49,8 +49,8 @@ jobs:
       - name: Install the download and use it (Windows)
         if: matrix.name == 'Windows'
         run: |
-          powershell -NoProfile -Command "Start-Process -Wait -FilePath (Get-Item dist/Morph-*-Windows-Setup.exe).FullName -ArgumentList '/S'"
-          app="$(cygpath "$LOCALAPPDATA")/Programs/morph/Morph.exe"
+          powershell -NoProfile -Command "Start-Process -Wait -FilePath (Get-Item dist/MorphKit-*-Windows-Setup.exe).FullName -ArgumentList '/S'"
+          app="$(cygpath "$LOCALAPPDATA")/Programs/morphkit/MorphKit.exe"
           test -f "$app" || { ls -R "$(cygpath "$LOCALAPPDATA")/Programs" | head -40; exit 1; }
           node scripts/try-app.mjs "$(cygpath -w "$app")" tried
       - name: Install the Store version and use it
@@ -61,11 +61,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           mkdir -p "$RUNNER_TEMP/disk"
-          hdiutil attach dist/Morph-*.dmg -nobrowse -mountpoint "$RUNNER_TEMP/disk"
-          cp -R "$RUNNER_TEMP/disk/Morph.app" /Applications/
+          hdiutil attach dist/MorphKit-*.dmg -nobrowse -mountpoint "$RUNNER_TEMP/disk"
+          cp -R "$RUNNER_TEMP/disk/MorphKit.app" /Applications/
           hdiutil detach "$RUNNER_TEMP/disk"
-          codesign --verify --deep --strict --verbose=2 /Applications/Morph.app
-          node scripts/try-app.mjs /Applications/Morph.app/Contents/MacOS/Morph tried
+          codesign --verify --deep --strict --verbose=2 /Applications/MorphKit.app
+          node scripts/try-app.mjs /Applications/MorphKit.app/Contents/MacOS/MorphKit tried
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -78,11 +78,11 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: matrix.name != 'Windows-Store'
         with:
-          name: Morph-${{ matrix.name }}
+          name: MorphKit-${{ matrix.name }}
           path: |
-            dist/Morph-*.exe
-            dist/Morph-*.zip
-            dist/Morph-*.dmg
+            dist/MorphKit-*.exe
+            dist/MorphKit-*.zip
+            dist/MorphKit-*.dmg
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -93,12 +93,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: Morph-*
+          pattern: MorphKit-*
           path: files
           merge-multiple: true
       - name: Prepare the release as a draft, to be looked over before anyone sees it
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd files && sha256sum Morph-* > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Morph ${GITHUB_REF_NAME#v}" --generate-notes ./*
+          cd files && sha256sum MorphKit-* > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "MorphKit ${GITHUB_REF_NAME#v}" --generate-notes ./*

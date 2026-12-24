@@ -13,7 +13,7 @@ const { parseProbe, toVideo, toAudio, toPicture, toGif, toEdit, fromPixels, toCr
 const { picturesToPdf, pdfToPictures, orientation } = require('./pdf');
 
 const HOLD = '.morph-';
-const HELD = /^.*[\\/](\.morph-|in-|weigh-)[A-Za-z0-9]{6}[\\/]/; // the folders Morph works in
+const HELD = /^.*[\\/](\.morph-|in-|weigh-)[A-Za-z0-9]{6}[\\/]/; // the folders MorphKit works in
 const BUSY = new Set(['queued', 'converting']);
 // Refuses playlists and anything else that could point FFmpeg at other files or the internet.
 const SAFE_INPUT = ['-protocol_whitelist', 'file', '-format_whitelist',
@@ -162,7 +162,7 @@ class Engine extends EventEmitter {
   }
   async enlarge(item, options, hold, stop, report) {
     if (tooLarge(item.media, options)) throw new Problem(`This picture is already too large for ${options.times}x.${options.times === '4' ? ' Try 2x.' : ''}`);
-    if (!this.upscaler || !this.upscaler.available()) throw new Problem('The AI upscaler is missing. Download Morph again to get it back.');
+    if (!this.upscaler || !this.upscaler.available()) throw new Problem('The AI upscaler is missing. Download MorphKit again to get it back.');
     const { width, height } = item.media, times = Number(options.times), big = { width: width * times, height: height * times };
     const type = resizedType(item.kind, options), made = path.join(hold, `out.${type}`), before = path.join(hold, 'before.raw'), after = path.join(hold, 'after.raw');
     const source = await copyIn(item, hold, 0);
@@ -396,7 +396,7 @@ class Engine extends EventEmitter {
     return new Promise((resolve, reject) => {
       const start = probe ? ['-hide_banner'] : ['-v', 'error', '-nostats', '-progress', 'pipe:1'];
       // FFmpeg reads "%d" in a picture's path as a pattern, and a folder may be called anything. So it
-      // works from inside the holding folder, where every name is Morph's own.
+      // works from inside the holding folder, where every name is MorphKit's own.
       const inside = args.map((a) => HELD.exec(a)).find(Boolean);
       if (inside) args = args.map((a) => (a.startsWith(inside[0]) ? a.slice(inside[0].length) : a));
       const child = spawn(this.ffmpeg, [...start, '-nostdin', '-y', ...args], { cwd: inside ? inside[0] : undefined, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], signal: stop.signal || stop.stop.signal });

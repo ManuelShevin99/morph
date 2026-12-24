@@ -257,7 +257,7 @@ function receive(files) {
   if (!files.length) return;
   if (files.some((f) => accepts(tool, f))) { endPending(); add(files); return; }
   if (!tools.some((t) => files.every((f) => accepts(t, f)))) {
-    toast(files.length > 1 ? 'No converter takes all of these files together.' : `Morph can’t convert ${extension(files[0].name).slice(1).toUpperCase() || 'this kind of'} files yet.`);
+    toast(files.length > 1 ? 'No converter takes all of these files together.' : `MorphKit can’t convert ${extension(files[0].name).slice(1).toUpperCase() || 'this kind of'} files yet.`);
     return;
   }
   leaveStudio();
@@ -477,5 +477,5 @@ $('folder').onclick = async () => drawFolder(await morph.chooseFolder());
   $('safety').classList.toggle('on', Boolean(scanner));
   $('safety').title = scanner ? `${scanner} scans every file you add` : 'File types are checked';
   $('safety-title').textContent = scanner ? 'Safety scan is on' : morph.mac ? 'File check is on' : 'Basic checks only';
-  $('safety-text').textContent = scanner ? `${scanner} scans every file you add.` : morph.mac ? 'Fake files are blocked. Macs have no virus scanner Morph can use.' : 'No virus scanner answered, so only file types are checked.';
+  $('safety-text').textContent = scanner ? `${scanner} scans every file you add.` : morph.mac ? 'Fake files are blocked. Macs have no virus scanner MorphKit can use.' : 'No virus scanner answered, so only file types are checked.';
 })();

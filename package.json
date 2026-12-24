@@ -1,9 +1,9 @@
 {
-  "name": "morph",
-  "productName": "Morph",
-  "version": "1.5.0",
+  "name": "morphkit",
+  "productName": "MorphKit",
+  "version": "1.5.1",
   "description": "Convert videos, audio, pictures and PDFs on your own computer.",
-  "author": "Morph",
+  "author": "MorphKit",
   "license": "MIT",
   "private": true,
   "main": "src/main.js",
@@ -54,7 +54,7 @@
     },
     "win": {
       "icon": "build/morph.ico",
-      "artifactName": "Morph-${version}-Windows.${ext}",
+      "artifactName": "MorphKit-${version}-Windows.${ext}",
       "extraResources": [
         {
           "from": "vendor/win",
@@ -65,14 +65,14 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "Morph-${version}-Windows-Setup.${ext}"
+      "artifactName": "MorphKit-${version}-Windows-Setup.${ext}"
     },
     "mac": {
       "icon": "build/icon-mac.png",
       "category": "public.app-category.utilities",
       "identity": "-",
       "hardenedRuntime": false,
-      "artifactName": "Morph-${version}-Mac-${arch}.${ext}",
+      "artifactName": "MorphKit-${version}-Mac-${arch}.${ext}",
       "extraResources": [
         {
           "from": "vendor/mac-${arch}",

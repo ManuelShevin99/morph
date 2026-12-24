@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'This only runs on GitHub''s test computers.' }
 $package = (Get-Item dist/MorphKit-*-Store-Test.appx).FullName
-$cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=Morph Test' -KeyUsage DigitalSignature -FriendlyName 'Morph Test' -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+$cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=MorphKit Test' -KeyUsage DigitalSignature -FriendlyName 'MorphKit Test' -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
 Export-Certificate -Cert $cert -FilePath "$env:RUNNER_TEMP\test.cer" | Out-Null
 Import-Certificate -FilePath "$env:RUNNER_TEMP\test.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1

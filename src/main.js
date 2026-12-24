@@ -25,7 +25,10 @@ else app.whenReady().then(start);
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 function loadSettings() {
   let saved = {};
-  try { saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) || {}; } catch { /* first run */ }
+  // Up to version 1.5.0 the app was called Morph and kept its settings under that name.
+  for (const file of [settingsFile(), path.join(app.getPath('appData'), 'Morph', 'settings.json')]) {
+    try { saved = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; break; } catch { /* first run */ }
+  }
   if (saved.theme === 'light' || saved.theme === 'dark') settings.theme = saved.theme;
   if (typeof saved.folder === 'string') settings.folder = saved.folder;
   if (byId.has(saved.tool)) settings.tool = saved.tool;
@@ -35,7 +38,7 @@ function saveSettings() {
   // Write beside, then swap, so a crash can't leave half a file.
   try { fs.writeFileSync(settingsFile() + '.new', JSON.stringify(settings)); fs.renameSync(settingsFile() + '.new', settingsFile()); } catch (e) { console.error(e); }
 }
-const folder = () => (settings.folder && fs.existsSync(settings.folder) ? settings.folder : path.join(app.getPath('downloads'), 'Morph'));
+const folder = () => (settings.folder && fs.existsSync(settings.folder) ? settings.folder : path.join(app.getPath('downloads'), 'MorphKit'));
 const publicSettings = () => ({ ...settings, folder: folder() });
 const send = (channel, value) => { if (win && !win.isDestroyed()) win.webContents.send(channel, value); };
 
@@ -43,7 +46,7 @@ function start() {
   // The Store gives its apps an id of their own.
   if (!MAC && !process.windowsStore) app.setAppUserModelId('app.morph.converter');
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, allow) => allow(false));
-  // Morph works entirely on this computer, so its window is never allowed online.
+  // MorphKit works entirely on this computer, so its window is never allowed online.
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_d, done) => done({ cancel: true }));
   loadSettings();
   nativeTheme.themeSource = settings.theme;
@@ -105,7 +108,7 @@ async function serveLook(request) {
 const overlay = () => ({ color: '#00000000', symbolColor: settings.theme === 'dark' ? '#f5f4f8' : '#131118', height: 44 });
 function createWindow() {
   win = new BrowserWindow({
-    width: 1340, height: 860, minWidth: 980, minHeight: 680, show: false, title: 'Morph',
+    width: 1340, height: 860, minWidth: 980, minHeight: 680, show: false, title: 'MorphKit',
     icon: app.isPackaged || MAC ? undefined : iconFile(),
     backgroundColor: settings.theme === 'dark' ? '#0a090d' : '#e9e7ee',
     titleBarStyle: 'hidden', ...(MAC ? { trafficLightPosition: { x: 22, y: 18 } } : { titleBarOverlay: overlay() }),
@@ -116,7 +119,7 @@ function createWindow() {
     win.setAppDetails({
       // Windows also remembers icons by this id, so a new icon needs a new id.
       appId: `app.morph.converter.${path.basename(iconFile(), '.ico')}`, appIconPath: iconFile(), appIconIndex: 0,
-      relaunchCommand: `"${process.execPath}" "${ROOT}"`, relaunchDisplayName: 'Morph',
+      relaunchCommand: `"${process.execPath}" "${ROOT}"`, relaunchDisplayName: 'MorphKit',
     });
   }
   win.once('ready-to-show', () => win.show());
@@ -161,7 +164,7 @@ handle('prepare', (id) => engine.prepare(id));
 handle('cancel', (id) => engine.cancel(id));
 handle('remove', (id) => engine.remove(id));
 
-// Only ever opens things Morph made, and only if they are media.
+// Only ever opens things MorphKit made, and only if they are media.
 function output(id) {
   const item = engine.items.get(id);
   if (!item || !item.output || !fs.existsSync(item.output)) return null;

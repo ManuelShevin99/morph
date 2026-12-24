@@ -480,7 +480,7 @@ function startStudio() {
   v.onpause = drawPlay;
   v.onended = () => { const item = current(); if (item) { v.currentTime = editOf(item.id).from; v.play().catch(() => {}); } };
   v.onseeked = () => { if (nextSeek === null) return; const t = nextSeek; nextSeek = null; seek(t); };
-  // Some videos can't be played by the window. Then Morph makes a small copy, just for looking at.
+  // Some videos can't be played by the window. Then MorphKit makes a small copy, just for looking at.
   const instead = async () => {
     const id = loaded;
     if (!id || !v.getAttribute('src')) return;

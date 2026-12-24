@@ -10,7 +10,7 @@ const A4 = [595.28, 841.89];
 async function build({ pictures, output, paper }) {
   const { PDFDocument } = require('./vendor/pdf-lib.min.js');
   const doc = await PDFDocument.create();
-  doc.setCreator('Morph');
+  doc.setCreator('MorphKit');
   for (const [i, file] of pictures.entries()) {
     const bytes = new Uint8Array(fs.readFileSync(file)); // pdf-lib needs memory of its own
     const image = bytes[0] === 0xff ? await doc.embedJpg(bytes) : await doc.embedPng(bytes);

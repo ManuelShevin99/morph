@@ -159,7 +159,7 @@ function toPicture(tool, o, kind) {
   return ['-frames:v', '1'];
 }
 
-// Pictures keep their type unless another is chosen. Morph can read HEIC and AVIF but saves them as JPG.
+// Pictures keep their type unless another is chosen. MorphKit can read HEIC and AVIF but saves them as JPG.
 const resizedType = (kind, o) => (o.format !== 'same' ? o.format : ['heic', 'avif', 'gif'].includes(kind) ? 'jpg' : kind);
 function toSize(media, o, type) {
   const { width, height } = scaled(media, percentOf(o));
@@ -177,7 +177,7 @@ function fromPixels({ width, height }, type, seeThrough) {
   return ['-filter_complex', draw, '-frames:v', '1', ...(type === 'jpg' ? JPG_QUALITY.best : type === 'webp' ? ['-c:v', 'libwebp', '-quality', '92'] : [])];
 }
 
-// Sounds keep their type unless another is chosen. Morph can read WMA but saves it as MP3.
+// Sounds keep their type unless another is chosen. MorphKit can read WMA but saves it as MP3.
 const croppedType = (info, o) => (o.format !== 'same' ? o.format : { mp3: 'mp3', aac: 'm4a', alac: 'm4a', flac: 'flac', vorbis: 'ogg', opus: 'opus' }[info.audio.codec] || (/^pcm_/.test(info.audio.codec) ? 'wav' : 'mp3'));
 // media.duration was counted from the sound itself, which some files report wrongly.
 function toCrop(info, o, edit, type, media) {
@@ -218,11 +218,11 @@ function toGif(info, o, palette) {
 // FFmpeg's own words are for engineers; these are for everyone else.
 function explain(log) {
   if (/No space left|ENOSPC/i.test(log)) return 'Your disk is full. Free up some space, then try again.';
-  if (/Permission denied|EACCES|EPERM/i.test(log)) return 'Morph can’t save to this folder. Choose a different one.';
+  if (/Permission denied|EACCES|EPERM/i.test(log)) return 'MorphKit can’t save to this folder. Choose a different one.';
   if (/EBUSY|being used by another process/i.test(log)) return 'Another program is using this file. Close it there, then try again.';
   if (/password|protected/i.test(log)) return 'This PDF has a password. Remove the password, then try again.';
   if (/Invalid data|moov atom not found|could not find codec|End of file|corrupt/i.test(log)) return 'This file is damaged or incomplete, so it can’t be converted.';
-  return 'This file couldn’t be converted. It may use a format Morph doesn’t know.';
+  return 'This file couldn’t be converted. It may use a format MorphKit doesn’t know.';
 }
 
 module.exports = { fromPixels, toCrop, croppedType, toEdit, toLook, toSize, resizedType, parseProbe, toVideo, toAudio, toPicture, toGif, explain };

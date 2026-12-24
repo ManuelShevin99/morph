@@ -9,7 +9,7 @@ import path from 'node:path';
 
 const { make, ff, describe } = createRequire(import.meta.url)('../test/samples.js');
 const [exe, given, source] = process.argv.slice(2);
-const work = path.resolve(given), saves = path.join(work, 'saves'), data = exe.startsWith('store:') ? path.join(process.env.APPDATA, 'Morph') : path.join(work, 'data'), samples = path.join(work, 'samples');
+const work = path.resolve(given), saves = path.join(work, 'saves'), data = exe.startsWith('store:') ? path.join(process.env.APPDATA, 'MorphKit') : path.join(work, 'data'), samples = path.join(work, 'samples');
 fs.rmSync(work, { recursive: true, force: true });
 for (const d of [saves, data, samples]) fs.mkdirSync(d, { recursive: true });
 fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ folder: saves, theme: 'dark', tool: 'mp4-gif' }));

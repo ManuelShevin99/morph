@@ -11,7 +11,7 @@ const { build, Platform, Arch } = createRequire(import.meta.url)('electron-build
 const test = process.argv.includes('--test');
 const file = new URL('../store.json', import.meta.url);
 if (!test && !fs.existsSync(file)) { console.error('store.json is missing. See the top of scripts/build-store.mjs.'); process.exit(1); }
-const identity = test ? { identityName: 'MorphTest.MorphKit', publisher: 'CN=Morph Test', publisherDisplayName: 'Morph Test' } : JSON.parse(fs.readFileSync(file, 'utf8'));
+const identity = test ? { identityName: 'MorphTest.MorphKit', publisher: 'CN=MorphKit Test', publisherDisplayName: 'MorphKit Test' } : JSON.parse(fs.readFileSync(file, 'utf8'));
 for (const key of ['identityName', 'publisher', 'publisherDisplayName']) if (!identity[key]) { console.error(`store.json has no ${key}.`); process.exit(1); }
 
 const made = await build({

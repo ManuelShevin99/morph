@@ -1,8 +1,8 @@
-# Morph
+# MorphKit
 
 A free, open-source file converter for Windows and Mac. Everything happens on your own computer; nothing is uploaded.
 
-![Morph](docs/morph.png)
+![MorphKit](docs/morphkit.png)
 
 ## Download
 
@@ -10,16 +10,16 @@ Get the newest version from this project's **Releases** page.
 
 | Your computer | File |
 |---|---|
-| Windows 10 or 11 | `Morph-…-Windows-Setup.exe` |
-| Mac with an Apple chip (M1 or newer) | `Morph-…-Mac-arm64.dmg` |
-| Mac with an Intel chip | `Morph-…-Mac-x64.dmg` |
+| Windows 10 or 11 | `MorphKit-…-Windows-Setup.exe` |
+| Mac with an Apple chip (M1 or newer) | `MorphKit-…-Mac-arm64.dmg` |
+| Mac with an Intel chip | `MorphKit-…-Mac-x64.dmg` |
 
 Macs need macOS 13 or newer.
 
-Morph has no paid signing certificate yet, so your computer will ask before opening it the first time:
+MorphKit has no paid signing certificate yet, so your computer will ask before opening it the first time:
 
-- **Windows:** if "Windows protected your PC" appears, choose **More info**, then **Run anyway**. PCs with Smart App Control switched on can block Morph completely. Please leave Smart App Control on; Morph can't be used there until it is signed.
-- **Mac:** drag Morph to Applications and open it once. Then go to **System Settings > Privacy & Security**, scroll down, and choose **Open Anyway**.
+- **Windows:** if "Windows protected your PC" appears, choose **More info**, then **Run anyway**. PCs with Smart App Control switched on can block MorphKit completely. Please leave Smart App Control on; MorphKit can't be used there until it is signed.
+- **Mac:** drag MorphKit to Applications and open it once. Then go to **System Settings > Privacy & Security**, scroll down, and choose **Open Anyway**.
 
 Only do this for a copy from this project's own Releases page. `SHA256SUMS.txt` there lists the fingerprint of every file.
 
@@ -47,7 +47,7 @@ Each file is checked as soon as it is added, before any converter opens it:
 
 A file that changes after its scan is scanned again before converting. Originals are never changed or replaced.
 
-The editors only preview files that passed the scan. Preview copies stay in Morph’s own folder and are removed when it closes.
+The editors only preview files that passed the scan. Preview copies stay in MorphKit’s own folder and are removed when it closes.
 
 ## Working on it
 
@@ -70,4 +70,4 @@ Every change is built on Windows, an Apple-chip Mac and an Intel Mac by GitHub, 
 
 ## Licence
 
-Morph is [MIT](LICENSE). It comes with FFmpeg (GPLv3) and other open-source software; see [THIRD-PARTY.md](THIRD-PARTY.md).
+MorphKit is [MIT](LICENSE). It comes with FFmpeg (GPLv3) and other open-source software; see [THIRD-PARTY.md](THIRD-PARTY.md).

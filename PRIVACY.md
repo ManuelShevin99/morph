@@ -2,7 +2,7 @@
 
 Last updated: 24 December 2026
 
-This policy covers MorphKit, also published here as Morph.
+This policy covers MorphKit, which was called Morph until version 1.5.0.
 
 **MorphKit collects no personal information.** It has no accounts, adverts, analytics or tracking, and it sends nothing to its developer.
 
@@ -27,4 +27,4 @@ MorphKit does not need the internet, and its windows are blocked from going onli
 
 ## Changes and questions
 
-Changes to this policy will appear on this page. To ask a question, open an issue at https://github.com/ManuelShevin99/morph/issues. Issues are public, so please don't include private information.
+Changes to this policy will appear on this page. To ask a question, open an issue at https://github.com/ManuelShevin99/morphkit/issues. Issues are public, so please don't include private information.

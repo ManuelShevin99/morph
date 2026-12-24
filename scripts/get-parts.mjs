@@ -1,4 +1,4 @@
-// Downloads the large parts Morph needs (FFmpeg and the AI) into vendor/. They are too big to keep in the
+// Downloads the large parts MorphKit needs (FFmpeg and the AI) into vendor/. They are too big to keep in the
 // project itself. Every download must match the fingerprint written here, or it is thrown away.
 //   node scripts/get-parts.mjs            parts for this computer
 //   node scripts/get-parts.mjs mac-x64    parts for another one: win, mac-arm64 or mac-x64
