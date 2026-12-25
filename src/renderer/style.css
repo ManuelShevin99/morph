@@ -17,7 +17,7 @@
   --accent-deep: #6a24e0;
   --accent-ink: #ffffff;
   --purple: linear-gradient(160deg, #6430ff, #9a3df0);
-  --safe: #b996ff;
+  --ready: #b996ff;
   --bad: #ff8b7a;
   --hatch: rgb(255 255 255 / .055);
   --lift: 0 18px 50px rgb(0 0 0 / .35);
@@ -38,7 +38,7 @@
   --soft: #5f5a6b;
   --pill: #131118;
   --pill-ink: #ffffff;
-  --safe: #6a28e0;
+  --ready: #6a28e0;
   --bad: #b3261e;
   --hatch: rgb(20 10 40 / .055);
   --lift: 0 18px 50px rgb(50 30 90 / .1);
@@ -85,11 +85,6 @@ nav { position: relative; display: grid; gap: 4px; margin-top: 34px; }
 .nav-item:hover { color: var(--ink); }
 .nav-item[aria-current='true'] { color: var(--pill-ink); }
 .side-foot { margin-top: auto; display: grid; gap: 8px; }
-.safety { display: flex; gap: 11px; padding: 14px; border-radius: 18px; background: var(--card); }
-.safety .icon { color: var(--soft); transition: color .4s; }
-.safety.on .icon { color: var(--safe); }
-.safety strong { display: block; font-weight: 600; font-size: 13px; }
-.safety p { margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--soft); }
 .ghost { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 14px; border-radius: 14px; color: var(--soft); }
 .ghost:hover { background: var(--card); color: var(--ink); }
 .ghost.small { height: 34px; border-radius: 17px; background: var(--raise); color: var(--ink); }
@@ -289,10 +284,10 @@ kbd { font: 500 11.5px/1 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-s
 .file-in { position: relative; display: flex; align-items: center; gap: 12px; padding: 9px 4px; min-height: 62px; }
 .badge { position: relative; display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--raise); color: var(--soft); transition: background-color .35s var(--smooth), color .35s var(--smooth); }
 .badge .icon { width: 19px; height: 19px; }
-.file[data-state='ready'] .badge { color: var(--safe); }
+.file[data-state='ready'] .badge { color: var(--ready); }
 .file[data-state='done'] .badge { background: var(--purple); color: var(--accent-ink); }
 .file[data-state='failed'] .badge { color: var(--bad); }
-.file[data-state='scanning'] .badge::after { content: ''; position: absolute; inset: 0; border-radius: 50%; padding: 2px; background: conic-gradient(transparent 40%, var(--accent)); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: spin .9s linear infinite; }
+.file[data-state='opening'] .badge::after { content: ''; position: absolute; inset: 0; border-radius: 50%; padding: 2px; background: conic-gradient(transparent 40%, var(--accent)); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: spin .9s linear infinite; }
 .file-words { flex: 1; min-width: 0; }
 .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .file-status { font-size: 12.5px; color: var(--soft); font-variant-numeric: tabular-nums; }
@@ -390,9 +385,9 @@ kbd { font: 500 11.5px/1 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-s
   body { grid-template-columns: 84px minmax(0, 1fr) 372px; }
   .side { padding: 22px 8px 16px 16px; }
   .brand { padding-left: 13px; }
-  .brand span, .nav-item span, .nav-item b, .safety div, .side-foot .ghost span { display: none; }
+  .brand span, .nav-item span, .nav-item b, .side-foot .ghost span { display: none; }
   .nav-label { height: 1px; margin: 10px 14px; overflow: hidden; background: var(--line); color: transparent; }
-  .nav-item, .safety, .side-foot .ghost { justify-content: center; padding-inline: 0; }
+  .nav-item, .side-foot .ghost { justify-content: center; padding-inline: 0; }
   .search { flex-basis: 220px; min-width: 150px; }
   .search kbd { display: none; }
 }
@@ -400,7 +395,6 @@ kbd { font: 500 11.5px/1 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-s
   nav { margin-top: 26px; gap: 2px; }
   .nav-item, .nav-pill { height: 40px; border-radius: 14px; }
   .nav-label { margin-top: 10px; }
-  .safety p { display: none; }
 }
 @media (max-height: 740px) {
   .bench-head .pair { font-size: 27px; }
@@ -417,7 +411,7 @@ kbd { font: 500 11.5px/1 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-s
 :root[data-mac] .search input { font-size: 13px; }
 :root[data-mac] .file-actions { gap: 2px; }
 @media (max-height: 800px) { :root[data-mac] nav { margin-top: 20px; } }
-@media (max-height: 740px) { :root[data-mac] nav { margin-top: 14px; gap: 0; } :root[data-mac] .safety { padding-block: 10px; } }
+@media (max-height: 740px) { :root[data-mac] nav { margin-top: 14px; gap: 0; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

@@ -43,15 +43,13 @@ Only do this for a copy from this project's own Releases page. `SHA256SUMS.txt` 
 
 **Documents:** JPG to PDF, PDF to JPG, PNG to PDF, HEIC to PDF, PDF to PNG
 
-## Safety
+## Your files
 
-Each file is checked as soon as it is added, before any converter opens it:
-1. its contents must match what its name says it is,
-2. on Windows, Microsoft Defender scans it. If Defender is switched off (for example because another antivirus is installed), only the first check runs, and the sidebar says so. macOS has no scanner that apps can ask, so on a Mac only the first check runs.
+Everything stays on your computer. Originals are never changed or replaced. Previews and working copies are kept in MorphKit’s own folder and removed when they’re no longer needed.
 
-A file that changes after its scan is scanned again before converting. Originals are never changed or replaced.
+MorphKit saves to the folder you choose. If Windows protects that folder, the file goes to Downloads > MorphKit instead, and MorphKit tells you. You can drag any finished file from the list to another folder.
 
-The editors only preview files that passed the scan. Preview copies stay in MorphKit’s own folder and are removed when it closes.
+MorphKit does not scan files for viruses. That is your computer’s own antivirus’s job.
 
 ## Working on it
 

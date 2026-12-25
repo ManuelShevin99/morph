@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Menu, session, 
 const fs = require('node:fs');
 const path = require('node:path');
 const { Engine, sweep } = require('./engine');
-const { Guard, KINDS } = require('./guard');
+const { KINDS } = require('./kinds');
 const { drawSvg } = require('./svg');
 const { Upscaler, SCHEME } = require('./upscale');
 const { CATEGORIES, TOOLS, byId, cleanOptions } = require('./tools');
@@ -11,11 +11,10 @@ const ROOT = path.join(__dirname, '..');
 const MAC = process.platform === 'darwin';
 // Only used when run from the project folder; the packaged app carries its icon inside.
 const iconFile = () => path.join(ROOT, 'build', fs.readdirSync(path.join(ROOT, 'build')).find((f) => /^morph-.*\.ico$/.test(f)) || 'morph.ico');
-const guard = new Guard();
-let win, engine, upscaler;
+let win, engine, upscaler, dragIcon;
 let settings = { theme: 'dark', folder: '', tool: 'mp4-gif', options: {} };
 
-// Previews reach the window through this address only, and only for files that passed the scan.
+// Previews reach the window through this address only, and only for files that were added.
 protocol.registerSchemesAsPrivileged([{ scheme: 'morph-media', privileges: { standard: true, secure: true, stream: true } },
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
@@ -38,7 +37,9 @@ function saveSettings() {
   // Write beside, then swap, so a crash can't leave half a file.
   try { fs.writeFileSync(settingsFile() + '.new', JSON.stringify(settings)); fs.renameSync(settingsFile() + '.new', settingsFile()); } catch (e) { console.error(e); }
 }
-const folder = () => (settings.folder && fs.existsSync(settings.folder) ? settings.folder : path.join(app.getPath('downloads'), 'MorphKit'));
+// Windows' ransomware protection covers Documents, Pictures, Desktop and others, but not these.
+const spares = () => [path.join(app.getPath('downloads'), 'MorphKit'), path.join(app.getPath('home'), 'MorphKit')];
+const folder = () => (settings.folder && fs.existsSync(settings.folder) ? settings.folder : spares()[0]);
 const publicSettings = () => ({ ...settings, folder: folder() });
 const send = (channel, value) => { if (win && !win.isDestroyed()) win.webContents.send(channel, value); };
 
@@ -50,13 +51,14 @@ function start() {
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_d, done) => done({ cancel: true }));
   loadSettings();
   nativeTheme.themeSource = settings.theme;
-  sweep(folder());
+  for (const f of new Set([folder(), ...spares()])) sweep(f);
+  app.getFileIcon(process.execPath).then((icon) => { dragIcon = icon; }).catch(() => {});
 
   const bin = app.isPackaged ? path.join(process.resourcesPath, 'bin') : path.join(ROOT, 'vendor', MAC ? `mac-${process.arch}` : 'win');
   const looks = path.join(app.getPath('userData'), 'previews');
   fs.rmSync(looks, { recursive: true, force: true, maxRetries: 3 }); // left by a crash or power cut
   upscaler = new Upscaler(app.isPackaged ? path.join(process.resourcesPath, 'ai') : path.join(ROOT, 'vendor', 'ai'));
-  engine = new Engine({ ffmpeg: path.join(bin, MAC ? 'ffmpeg' : 'ffmpeg.exe'), guard, drawSvg, looks, upscaler });
+  engine = new Engine({ ffmpeg: path.join(bin, MAC ? 'ffmpeg' : 'ffmpeg.exe'), drawSvg, looks, upscaler, spares: spares() });
   protocol.handle('morph-media', serveLook);
   let busy = false;
   engine.on('item', (item) => {
@@ -145,7 +147,6 @@ app.on('will-quit', () => { if (engine) { engine.shutdown(); upscaler.close(); }
 const handle = (channel, fn) => ipcMain.handle(channel, (_e, ...args) => fn(...args));
 
 handle('init', () => ({ categories: CATEGORIES, tools: TOOLS, settings: publicSettings(), items: [...engine.items.values()].map((i) => engine.view(i)) }));
-handle('scanner', () => guard.scanner());
 handle('set', ({ theme, tool, options } = {}) => {
   if (theme === 'light' || theme === 'dark') { settings.theme = theme; nativeTheme.themeSource = theme; if (!MAC) win.setTitleBarOverlay(overlay()); }
   if (byId.has(tool)) { settings.tool = tool; if (options) settings.options[tool] = cleanOptions(byId.get(tool), options); }
@@ -172,4 +173,6 @@ function output(id) {
 }
 const MISSING = 'This file has been moved or deleted.';
 handle('open', (id) => { const file = output(id); return file ? shell.openPath(file) : MISSING; });
+// A finished file can be dragged out to anywhere. The folder it's dropped on does the copying.
+ipcMain.on('drag', (e, id) => { const file = output(id); if (file && dragIcon) e.sender.startDrag({ file, icon: dragIcon }); });
 handle('reveal', (id) => { const file = output(id); if (!file) return MISSING; shell.showItemInFolder(file); return ''; });

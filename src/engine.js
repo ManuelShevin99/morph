@@ -1,4 +1,4 @@
-// Keeps the list of files: scans each one as it arrives, converts it when asked, and saves the result.
+// Keeps the list of files: looks at each one as it arrives, converts it when asked, and saves the result.
 const { EventEmitter } = require('node:events');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
@@ -7,7 +7,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { byId, cleanOptions, cleanEdit } = require('./tools');
 const { scaled, percentOf, tooLarge } = require('./renderer/shape');
-const { kindOf, KINDS } = require('./guard');
+const { kindOf, kindFits, KINDS } = require('./kinds');
 const { place, freePath, safeName } = require('./files');
 const { parseProbe, toVideo, toAudio, toPicture, toGif, toEdit, fromPixels, toCrop, croppedType, toLook, toSize, resizedType, explain } = require('./recipes');
 const { inspect, clean } = require('./privacy');
@@ -29,33 +29,37 @@ const REFUSED = /Permission denied|EACCES|EPERM|No such file|PDF reader stopped/
 const startFailed = (e) => /^spawn/.test(e.syscall || '');
 const NOT_STARTED = 'A part of MorphKit was stopped from starting, most likely by your antivirus. Allow MorphKit there, then try again.';
 const clear = (hold) => { if (hold) fs.rm(hold, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }, () => {}); };
+const GONE = 'This file has been moved or deleted.';
+const CLOSED = 'MorphKit isn’t allowed to open the original file. Copy it to another folder, then add the copy.';
 async function readable(file) {
   try { await (await fs.promises.open(file, 'r')).close(); } catch (e) {
-    if (e.code === 'ENOENT') throw new Problem('This file has been moved or deleted.');
-    throw REFUSED.test(e.code) ? new Problem('MorphKit isn’t allowed to open the original file. Copy it to another folder, then add the copy.') : e;
+    if (e.code === 'ENOENT') throw new Problem(GONE);
+    throw REFUSED.test(e.code) ? new Problem(CLOSED) : e;
   }
 }
 
 class Engine extends EventEmitter {
   // drawSvg(bytes, longest side) -> PNG bytes. Vector art is drawn by the app's own sealed-off window.
   // looks: a private folder for preview copies, emptied when the app closes.
-  constructor({ ffmpeg, guard, drawSvg, looks, upscaler }) {
+  // spares: where files go when the chosen folder is closed to MorphKit, best first.
+  constructor({ ffmpeg, drawSvg, looks, upscaler, spares = [] }) {
     super();
+    this.spares = spares;
+    this.refused = new Map(); // folder -> when it last turned MorphKit away
     this.upscaler = upscaler; // enlarges pictures with AI; see src/upscale
     this.looks = looks || path.join(os.tmpdir(), `morph-looks-${process.pid}-${crypto.randomUUID().slice(0, 8)}`);
     this.ffmpeg = ffmpeg;
-    this.guard = guard;
     this.drawSvg = drawSvg;
     this.items = new Map();
-    this.scanQueue = [];
-    this.scanning = 0;
+    this.arrivals = [];
+    this.opening = 0;
     this.work = []; // conversions waiting for a turn
     this.running = { heavy: 0, light: 0 };
   }
 
   view(item) {
-    const { id, tool, name, bytes, state, percent, error, blocked, scanned, outBytes, label, media, after } = item;
-    return { id, tool, name, bytes, state, percent, error, blocked, scanned, outBytes, label, media, compare: Boolean(after) };
+    const { id, tool, name, bytes, state, percent, error, outBytes, label, media, after, elsewhere } = item;
+    return { id, tool, name, bytes, state, percent, error, outBytes, label, media, elsewhere, compare: Boolean(after) };
   }
   change(item, values) {
     if (this.items.get(item.id) !== item) return;
@@ -63,7 +67,7 @@ class Engine extends EventEmitter {
     this.emit('item', this.view(item));
   }
 
-  /* ---------- Adding and scanning ---------- */
+  /* ---------- Adding ---------- */
   // -> { added, skipped }
   add(toolId, files) {
     const tool = byId.get(toolId);
@@ -75,42 +79,44 @@ class Engine extends EventEmitter {
       try { stat = fs.statSync(file); } catch { /* gone */ }
       if (!stat || !stat.isFile() || !tool.accept.includes(path.extname(file).toLowerCase()) || present.has(file.toLowerCase())) continue;
       present.add(file.toLowerCase());
-      const item = { id: crypto.randomUUID(), tool: toolId, path: file, name: path.basename(file), bytes: stat.size, state: 'scanning', percent: 0, stop: new AbortController() };
+      const item = { id: crypto.randomUUID(), tool: toolId, path: file, name: path.basename(file), bytes: stat.size, state: 'opening', percent: 0, stop: new AbortController() };
       this.items.set(item.id, item);
-      this.scanQueue.push(item);
+      this.arrivals.push(item);
       added++;
       this.emit('item', this.view(item));
     }
-    this.pumpScans();
+    this.pumpArrivals();
     return { added, skipped: files.length - added };
   }
-  pumpScans() {
-    while (this.scanning < 3 && this.scanQueue.length) {
-      const item = this.scanQueue.shift();
+  pumpArrivals() {
+    while (this.opening < 3 && this.arrivals.length) {
+      const item = this.arrivals.shift();
       if (item.stop.signal.aborted) continue;
-      this.scanning++;
-      this.scan(item).then((ok) => { if (ok) this.change(item, { state: 'ready' }); })
-        .finally(() => { this.scanning--; this.pumpScans(); });
+      this.opening++;
+      this.look(item).then((ok) => { if (ok) this.change(item, { state: 'ready' }); })
+        .finally(() => { this.opening--; this.pumpArrivals(); });
     }
   }
-  async scan(item) {
+  // Finds out what the file really is, and for editors how large and how long.
+  async look(item) {
     const mark = await stamp(item.path);
-    const answer = await this.guard.check(item.path, item.stop.signal);
-    if (item.stop.signal.aborted) return false;
-    if (!answer.ok) { this.change(item, { state: 'failed', error: answer.error, blocked: answer.blocked }); return false; }
-    item.kind = answer.kind;
-    item.scanned = answer.scanned;
-    item.stamp = mark;
-    const { studio } = byId.get(item.tool);
-    if (!studio) return true;
-    try { item.media = await this.measure(item, studio); return !item.stop.signal.aborted; } catch (e) {
+    try {
+      const kind = await kindOf(item.path).catch((e) => { throw e.code === 'ENOENT' ? new Problem(GONE) : REFUSED.test(e.code) ? new Problem(CLOSED) : e; });
+      if (!kindFits(item.path, kind)) throw new Problem(`This file isn’t really ${path.extname(item.path).slice(1).toUpperCase()}, so it can’t be converted.`);
+      item.kind = kind;
+      item.stamp = mark;
+      const { studio } = byId.get(item.tool);
+      if (!studio) return !item.stop.signal.aborted;
+      item.media = await this.measure(item, studio);
+      return !item.stop.signal.aborted;
+    } catch (e) {
       if (item.stop.signal.aborted) return false;
       item.kind = null; // nothing to try again: the file itself is the trouble
       this.change(item, { state: 'failed', error: e instanceof Problem ? e.message : startFailed(e) ? NOT_STARTED : explain(e.message) });
       return false;
     }
   }
-  // Editors show a file's true size before anything is chosen. Only runs once the scan has passed.
+  // Editors show a file's true size before anything is chosen. 
   async measure(item, studio) {
     if (studio === 'video') {
       const info = await this.probe(item.path, item);
@@ -218,7 +224,7 @@ class Engine extends EventEmitter {
     if (!item || !item.media || byId.get(item.tool).studio !== 'image') return 0;
     let hold;
     try {
-      if ((await stamp(item.path)) !== item.stamp) return 0; // changed since its scan, so it stays closed
+      if ((await stamp(item.path)) !== item.stamp) return 0; // changed since it was added
       fs.mkdirSync(this.looks, { recursive: true });
       hold = fs.mkdtempSync(path.join(this.looks, 'weigh-'));
       stop.signal.throwIfAborted();
@@ -248,7 +254,7 @@ class Engine extends EventEmitter {
     })();
     return item.preparing;
   }
-  // The file behind a preview. Nothing that hasn't passed the scan has one.
+  // The file behind a preview.
   lookOf(id, after) {
     const item = this.items.get(id);
     if (!item || !item.media) return null;
@@ -267,7 +273,7 @@ class Engine extends EventEmitter {
     const groups = tool.to === 'PDF' && chosen.pages === 'one' ? [items] : items.map((i) => [i]);
     for (const group of groups) {
       const stop = new AbortController();
-      for (const item of group) { item.stop = stop; item.group = group; this.change(item, { state: 'queued', percent: 0, error: '', blocked: false }); }
+      for (const item of group) { item.stop = stop; item.group = group; this.change(item, { state: 'queued', percent: 0, error: '' }); }
       this.work.push({ tool, options: chosen, folder, items: group, stop });
     }
     this.pump();
@@ -290,24 +296,27 @@ class Engine extends EventEmitter {
     let hold;
     try {
       all({ state: 'converting', percent: 0 });
-      // Scanned earlier, but if the file has changed since then, it has to pass again.
-      for (const item of items) if ((await stamp(item.path)) !== item.stamp && !(await this.scan(item))) throw new Problem(item.error);
+      // If the file has changed since it was added, it is looked at again.
+      for (const item of items) if ((await stamp(item.path)) !== item.stamp && !(await this.look(item))) throw new Problem(item.error);
       stop.signal.throwIfAborted();
       for (const item of items) await readable(item.path);
       const report = (percent) => { const p = Math.min(99, Math.floor(percent)); if (p > items[0].percent) all({ percent: p }); };
-      const attempt = (parent) => {
-        fs.mkdirSync(parent, { recursive: true });
-        hold = fs.mkdtempSync(path.join(parent, HOLD));
-        return this.convert({ ...job, hold, report });
-      };
+      const enter = (parent) => { fs.mkdirSync(parent, { recursive: true }); hold = fs.mkdtempSync(path.join(parent, HOLD)); };
+      // Windows can close a folder to apps it doesn't know. That must never cost anyone their file, or
+      // send them looking through settings: the next folder is used, and the window says which.
+      const homes = this.homes(job.folder);
+      while (!hold) {
+        try { enter(homes[0]); } catch (e) { this.turnedAway(homes, e); }
+      }
       let made;
-      try { made = await attempt(job.folder); } catch (e) {
-        if (!hold || stop.signal.aborted || e instanceof Problem || startFailed(e) || !REFUSED.test(`${e.code || ''} ${e.message}`)) throw e;
+      try { made = await this.convert({ ...job, hold, report }); } catch (e) {
+        if (stop.signal.aborted || e instanceof Problem || startFailed(e) || !REFUSED.test(`${e.code || ''} ${e.message}`)) throw e;
         // Ransomware protection may trust MorphKit in this folder but not FFmpeg. So the work is done in
         // MorphKit's own folder instead, and only the finished file goes to the chosen one.
         console.error(String(e.message).slice(-500));
         clear(hold);
-        made = await attempt(this.looks);
+        enter(this.looks);
+        made = await this.convert({ ...job, hold, report });
       }
       stop.signal.throwIfAborted();
       // The result must really be what was asked for before it's saved.
@@ -319,12 +328,18 @@ class Engine extends EventEmitter {
       const base = options.name === 'new' ? `${items[0].media.video ? 'Video' : 'Photo'} ${crypto.randomBytes(4).toString('hex')}` : safeName(path.basename(items[0].path, path.extname(items[0].path))) + ending;
       const outBytes = made.reduce((sum, f) => sum + fs.statSync(f).size, 0);
       let output;
-      if (made.length === 1) output = await place(made[0], job.folder, base);
-      else {
-        output = freePath(job.folder, base, '');
-        for (const file of made) await place(file, output, '');
+      while (!output) {
+        let moved = 0;
+        try {
+          const target = made.length === 1 ? await place(made[0], homes[0], base) : freePath(homes[0], base, '');
+          if (made.length > 1) for (const file of made) { await place(file, target, ''); moved++; }
+          output = target;
+        } catch (e) {
+          if (moved) throw e; // some pages are already there
+          this.turnedAway(homes, e);
+        }
       }
-      items.forEach((i) => { i.output = output; });
+      items.forEach((i) => { i.output = output; i.elsewhere = homes[0] === job.folder ? '' : homes[0]; });
       items.forEach((i, n) => this.change(i, {
         state: 'done', percent: 100, outBytes,
         label: made.length > 1 ? `${made.length} pictures` : items.length > 1 ? `Page ${n + 1} of ${items.length}` : i.newSize ? i.newSize.replace('x', ' × ') : tool.studio === 'privacy' ? 'Clean' : '',
@@ -340,6 +355,20 @@ class Engine extends EventEmitter {
     } finally {
       clear(hold);
     }
+  }
+
+  // The chosen folder, then the spare ones. A folder that said no is left alone for a minute, so that
+  // a long list of files doesn't bring a warning from Windows for each.
+  homes(folder) {
+    const homes = [...new Set([folder, ...this.spares])];
+    const open = homes.filter((h) => !(Date.now() - this.refused.get(h) < 60000));
+    return open.length ? open : homes;
+  }
+  // Moves on to the next folder, or gives up when there is none or another folder wouldn't help.
+  turnedAway(homes, e) {
+    if (homes.length < 2 || e.code === 'ENOSPC') throw e;
+    console.error(String(e.message).slice(-500));
+    this.refused.set(homes.shift(), Date.now());
   }
 
   // Makes the new files inside the holding folder and returns where they are.
@@ -473,7 +502,7 @@ class Engine extends EventEmitter {
   }
   // Something about a finished file was changed, so it can be made again. The first result is kept.
   again(toolId, id) {
-    for (const item of this.items.values()) if (item.tool === toolId && item.state === 'done' && item.media && (!id || item.id === id)) this.change(item, { state: 'ready', percent: 0, label: '' });
+    for (const item of this.items.values()) if (item.tool === toolId && item.state === 'done' && item.media && (!id || item.id === id)) this.change(item, { state: 'ready', percent: 0, label: '', elsewhere: '' });
   }
   remove(id) {
     const item = this.items.get(id);
@@ -499,7 +528,7 @@ const stamp = async (file) => { try { const s = await fs.promises.stat(file); re
 // Pictures are copied under a plain name first: FFmpeg reads "%" in a picture's name as a pattern.
 async function copyIn(item, hold, n) {
   const copy = path.join(hold, `in-${n}.${item.kind}`);
-  await fs.promises.copyFile(item.path, copy);
+  try { await fs.promises.copyFile(item.path, copy); } catch (e) { throw REFUSED.test(e.code) ? new Problem(CLOSED) : e; }
   return copy;
 }
 function dropAfter(item) { if (item.after) fs.rm(item.after, { force: true, maxRetries: 5, retryDelay: 200 }, () => {}); item.after = null; }

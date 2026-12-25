@@ -5,11 +5,15 @@
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
 
 const { make, ff, describe, withNotes } = createRequire(import.meta.url)('../test/samples.js');
 const [exe, given, source] = process.argv.slice(2);
-const work = path.resolve(given), saves = path.join(work, 'saves'), data = exe.startsWith('store:') ? path.join(process.env.APPDATA, 'MorphKit') : path.join(work, 'data'), samples = path.join(work, 'samples');
+const work = path.resolve(given), saves = process.env.SAVES || path.join(work, 'saves'), data = exe.startsWith('store:') ? path.join(process.env.APPDATA, 'MorphKit') : path.join(work, 'data'), samples = path.join(work, 'samples');
+// With PROTECTED set, Windows has closed the save folder, and everything has to turn up in Downloads instead.
+const spare = process.env.PROTECTED ? path.join(os.homedir(), 'Downloads', 'MorphKit') : '';
+const found = () => [saves, spare].filter((d) => d && fs.existsSync(d)).flatMap((d) => fs.readdirSync(d).map((x) => path.join(d, x)));
 fs.rmSync(work, { recursive: true, force: true });
 for (const d of [saves, data, samples]) fs.mkdirSync(d, { recursive: true });
 fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ folder: saves, theme: 'dark', tool: 'mp4-gif' }));
@@ -71,8 +75,6 @@ try {
   };
   await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('DOM.enable');
   await until("document.body.dataset.ready==='1'", 30, 'the window to be ready');
-  await until("!/Starting/.test(document.getElementById('safety-title').textContent)", 60, 'the safety check');
-  console.log('safety:', await ev("document.getElementById('safety-title').textContent+' / '+document.getElementById('safety-text').textContent"));
   await sleep(800); await shot('home');
 
   // tool, files, chosen options, and what the result must contain
@@ -90,11 +92,11 @@ try {
   ff('-i', f('halves.mp4'), '-c', 'copy', '-metadata', 'location=+06.9271+079.8612/', '-metadata', 'creation_time=2026-12-20T10:00:00Z', '-metadata', 'artist=Jane Tester', f('private.mp4'));
   for (const [tool, names, options, want] of jobs) {
     if (stuck) break;
-    const began = Date.now(), before = new Set(fs.readdirSync(saves));
+    const began = Date.now(), before = new Set(found());
     try {
       await ev(`(async()=>{for(const i of [...items.values()])await morph.remove(i.id);choose(${JSON.stringify(tool)},true);Object.assign(settings.options[tool.id],${JSON.stringify(options)});await keepOptions();drawOptions()})()`);
       await until('items.size===0', 10, 'the list to empty');
-      const paths = names.map((x) => (x === 'PDF' ? path.join(saves, fs.readdirSync(saves).find((s) => s.endsWith('.pdf'))) : f(x)));
+      const paths = names.map((x) => (x === 'PDF' ? found().find((s) => s.endsWith('.pdf')) : f(x)));
       const { root } = await cdp('DOM.getDocument'), { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#picker' });
       await cdp('DOM.setFileInputFiles', { nodeId, files: paths });
       await until(`items.size===${names.length}&&[...items.values()].every(i=>/ready|failed/.test(i.state))`, 60, 'the files to be checked');
@@ -104,8 +106,18 @@ try {
       await until("[...items.values()].every(i=>/done|failed/.test(i.state))", 240, 'the result');
       const bad = await ev("[...items.values()].map(i=>i.error).filter(Boolean).join('; ')");
       if (bad) throw new Error(bad);
-      const made = fs.readdirSync(saves).filter((x) => !before.has(x) && !x.startsWith('.')).map((x) => path.join(saves, x)).map((x) => (fs.statSync(x).isDirectory() ? path.join(x, fs.readdirSync(x)[0]) : x));
+      const made = found().filter((x) => !before.has(x) && !path.basename(x).startsWith('.')).map((x) => (fs.statSync(x).isDirectory() ? path.join(x, fs.readdirSync(x)[0]) : x));
       if (!made.length) throw new Error('nothing was saved');
+      const elsewhere = await ev("[...items.values()].map(i=>i.elsewhere||'').at(-1)");
+      if (Boolean(elsewhere) !== Boolean(spare)) throw new Error(`saved in ${elsewhere || 'the chosen folder'}`);
+      if (elsewhere && tool === 'mp4-gif') { await sleep(500); await shot('saved-elsewhere');
+        // The person can still put it in the closed folder themselves, by dragging it there.
+        const at = JSON.parse(await ev("(()=>{const r=document.querySelector('.file-name').getBoundingClientRect(),s=devicePixelRatio;return JSON.stringify([Math.round((screenX+r.left+20)*s),Math.round((screenY+r.top+r.height/2)*s)])})()"));
+        console.log('dragging from', at.join(','), execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(import.meta.dirname, 'drag-out.ps1'), '-X', at[0], '-Y', at[1], '-Folder', saves], { encoding: 'utf8' }).trim());
+        const arrived = fs.readdirSync(saves);
+        console.log('in the closed folder now:', arrived.join(', ') || 'nothing');
+        if (!arrived.includes(path.basename(made[0]))) problems.push('the finished file could not be dragged out');
+      }
       if (want && !want.test(describe(made[0]))) throw new Error(`the result is wrong: ${describe(made[0]).slice(-400)}`);
       console.log('ok   ', tool, options.model ? `AI ${options.model} ${options.times}x` : '', `${Date.now() - began} ms`);
       if (/edit-video|resize-image|clean-privacy/.test(tool)) { await sleep(700); await shot(`${tool}${tool === 'clean-privacy' ? path.extname(names[0]) : ''}${options.model ? `-${options.model}` : ''}`); }

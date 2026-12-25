@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { Engine } = require('../src/engine');
-const { Guard, sniff } = require('../src/guard');
+const { sniff } = require('../src/kinds');
 const { TOOLS, cleanEdit } = require('../src/tools');
 const { scaled, frame } = require('../src/renderer/shape');
 const { parseProbe } = require('../src/recipes');
@@ -16,11 +16,10 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'morph-test-'));
 const f = make(dir);
 test.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 
-// Real antivirus scans have their own test; here only the file-type check runs.
-const guard = new Guard({ platform: 'none' });
+const NOT_REAL = /^This file isn’t really [A-Z0-9]+, so it can’t be converted\.$/;
 let run = 0;
 async function convert(tool, names, options = {}, during, edit) {
-  const engine = new Engine({ ffmpeg: FFMPEG, guard, drawSvg: async () => fs.readFileSync(f('see through.png')) });
+  const engine = new Engine({ ffmpeg: FFMPEG, drawSvg: async () => fs.readFileSync(f('see through.png')) });
   const out = path.join(dir, `out-${++run}`);
   const settled = (states) => new Promise((resolve) => {
     const look = () => { const all = [...engine.items.values()]; if (all.every((i) => states.includes(i.state))) { engine.off('item', look); resolve(all); } };
@@ -126,7 +125,7 @@ test('every converter', parallel, async (t) => {
       assert.deepEqual(Array.from({ length: b.readUInt16LE(4) }, (_, i) => b[6 + i * 16]), [0, 128, 64, 48, 32, 16]);
       assert.deepEqual([b.readUInt32BE(b.readUInt32LE(18)), b.readUInt32LE(b.readUInt32LE(34))], [0x89504e47, 40]);
     }),
-    job('svg-png', 'safety and saving (drawing is checked in the app)', async () => { ok(await convert('svg-png', ['logo.svg'])); assert.equal((await convert('svg-png', ['page.svg'])).items[0].blocked, true); }),
+    job('svg-png', 'safety and saving (drawing is checked in the app)', async () => { ok(await convert('svg-png', ['logo.svg'])); assert.match((await convert('svg-png', ['page.svg'])).items[0].error, NOT_REAL); }),
     job('clean-privacy', 'saves a clean copy (each kind of file has its own test)', async () => { const r = await convert('clean-privacy', ['clip 100% %03d é.mp4', 'sideways.jpg', 'IMG_0001.HEIC', 'really webp.jpg']); ok(r, 4); assert.deepEqual(r.files.map((x) => path.basename(x)).sort(), ['IMG_0001 (clean).heic', 'clip 100% %03d é (clean).mp4', 'really webp (clean).webp', 'sideways (clean).jpg']); }),
     job('png-pdf', 'one PDF', async () => { ok(await convert('png-pdf', ['shot 50%d.png', 'see through.png'])); }),
     job('heic-pdf', 'one PDF, then exact pictures', async () => {
@@ -170,7 +169,7 @@ test('every converter', parallel, async (t) => {
       const r = await convert('edit-video', ['movie.mkv', 'web.webm', 'old.avi', 'win.wmv', 'flash.flv', 'phone.3gp'], { quality: 'small' }, null, { from: 0.3, to: 1.3 }); ok(r, 6); near(r.info.duration, 1, 0.12);
     }),
     job('edit-video', 'a preview for videos the window can’t play', async () => {
-      const engine = new Engine({ ffmpeg: FFMPEG, guard });
+      const engine = new Engine({ ffmpeg: FFMPEG });
       const ready = new Promise((resolve) => engine.on('item', (i) => i.state === 'ready' && resolve(i)));
       engine.add('edit-video', [f('old.avi')]);
       const { id } = await ready;
@@ -181,7 +180,7 @@ test('every converter', parallel, async (t) => {
     job('edit-video', 'refuses sound-only and disguised files', async () => {
       fs.copyFileSync(f('memo.m4a'), f('sound only.mp4'));
       const r = await convert('edit-video', ['sound only.mp4', 'virus.mp4']);
-      assert.match(r.items[0].error, /only sound/); assert.equal(r.items[1].blocked, true); assert.equal(r.items[1].media, undefined);
+      assert.match(r.items[0].error, /only sound/); assert.match(r.items[1].error, NOT_REAL); assert.equal(r.items[1].media, undefined);
     }),
     ...[['photo.jpg', 'jpg'], ['shot 50%d.png', 'png'], ['web.webp', 'webp'], ['scan.tif', 'tiff'], ['paint.bmp', 'bmp'], ['new.avif', 'jpg']].map(([file, type]) => job('resize-image', type + ' smaller and larger', async () => {
       for (const [percent, w, h] of [[25, 100, 75], [250, 1000, 750]]) {
@@ -198,7 +197,7 @@ test('every converter', parallel, async (t) => {
     job('resize-image', 'see-through stays see-through, or turns white in a JPG', async () => {
       const r = await convert('resize-image', ['see through.png'], { percent: 50 }); ok(r); assert.match(r.text, /rgba/);
       const j = await convert('resize-image', ['see through.png'], { percent: 50, format: 'jpg' }); ok(j); color(j.files[0], 20, 20, [255, 255, 255]);
-      const b = await convert('resize-image', ['page.png']); assert.equal(b.items[0].blocked, true);
+      const b = await convert('resize-image', ['page.png']); assert.match(b.items[0].error, NOT_REAL);
     }),
     ...[['beep.wav', 'wav', 'pcm_s24le'], ['tone.mp3', 'mp3', 'mp3'], ['memo.m4a', 'm4a', 'aac'], ['raw.aac', 'm4a', 'aac'], ['apple.m4a', 'm4a', 'alac'], ['album.flac', 'flac', 'flac'], ['game.ogg', 'ogg', 'vorbis'], ['voice.opus', 'opus', 'opus'], ['song.wma', 'mp3', 'mp3']].map(([file, type, codec]) => job('crop-audio', `${file} keeps its type`, async () => {
       const r = await convert('crop-audio', [file], {}, null, { from: 0.75, to: 2.25 });
@@ -216,7 +215,7 @@ test('every converter', parallel, async (t) => {
     job('crop-audio', 'album covers stay, silent and disguised files don’t', async () => {
       const r = await convert('crop-audio', ['beep cover.mp3'], {}, null, { from: 1, to: 2 }); ok(r); assert.ok(r.info.cover); near(r.info.duration, 1, 0.08);
       fs.copyFileSync(f('silent.mp4'), f('no sound.m4a')); fs.copyFileSync(f('virus.mp4'), f('virus.mp3'));
-      const b = await convert('crop-audio', ['no sound.m4a', 'virus.mp3']); assert.equal(b.items[0].error, 'There’s no sound in this file.'); assert.equal(b.items[1].blocked, true);
+      const b = await convert('crop-audio', ['no sound.m4a', 'virus.mp3']); assert.equal(b.items[0].error, 'There’s no sound in this file.'); assert.match(b.items[1].error, NOT_REAL);
       const c = await convert('crop-audio', ['tone.mp3'], {}, null, { from: 60, to: 0 }); assert.match(c.items[0].error, /past the end/);
     }),
     job('pdf-jpg', 'explains a damaged PDF', async () => { fs.writeFileSync(f('bad.pdf'), '%PDF-1.7\nnothing here'); const r = await convert('pdf-jpg', ['bad.pdf']); assert.match(r.items[0].error, /damaged/); }),
@@ -243,7 +242,7 @@ test('sizes and edits are always possible ones', () => {
 
 test('the size shown for a resized picture is the size it gets', async () => {
   for (const [name, options] of [['photo.jpg', { percent: 50, format: 'same' }], ['shot 50%d.png', { percent: 200, format: 'same' }], ['photo.jpg', { percent: 75, format: 'webp' }], ['IMG_0001.HEIC', { percent: 50, format: 'same' }]]) {
-    const engine = new Engine({ ffmpeg: FFMPEG, guard }), out = path.join(dir, `weigh-${name}-${options.format}`);
+    const engine = new Engine({ ffmpeg: FFMPEG }), out = path.join(dir, `weigh-${name}-${options.format}`);
     const wait = (state) => new Promise((resolve, reject) => engine.on('item', (i) => (i.state === state ? resolve(i) : i.state === 'failed' && reject(new Error(i.error)))));
     let next = wait('ready'); engine.add('resize-image', [f(name)]); const { id } = await next;
     const old = engine.weigh(id, { percent: 300, format: 'png' }), bytes = await engine.weigh(id, options);
@@ -266,7 +265,7 @@ const plainUpscaler = { available: () => true, run: async ({ input, output, widt
 test('AI upscaling keeps colors, direction, see-through parts and file type', async () => {
   ff('-f', 'lavfi', '-i', 'color=red:s=60x40,format=rgba,geq=r=255:g=0:b=0:a=if(lt(X\\,30)\\,0\\,255)', '-frames:v', '1', f('half.png'));
   const go = async (name, options, upscaler = plainUpscaler) => {
-    const engine = new Engine({ ffmpeg: FFMPEG, guard, upscaler }), out = fs.mkdtempSync(path.join(dir, 'ai-'));
+    const engine = new Engine({ ffmpeg: FFMPEG, upscaler }), out = fs.mkdtempSync(path.join(dir, 'ai-'));
     const wait = (states) => new Promise((resolve) => engine.on('item', (i) => states.includes(i.state) && resolve(i)));
     let next = wait(['ready', 'failed']); engine.add('resize-image', [f(name)]); await next;
     next = wait(['done', 'failed']); engine.start('resize-image', { method: 'ai', times: '4', ...options }, out);
@@ -291,7 +290,7 @@ test('AI upscaling keeps colors, direction, see-through parts and file type', as
 });
 
 test('a finished file can be edited again without losing the first result', async () => {
-  const engine = new Engine({ ffmpeg: FFMPEG, guard }), out = path.join(dir, 'again');
+  const engine = new Engine({ ffmpeg: FFMPEG }), out = path.join(dir, 'again');
   const wait = (state) => new Promise((resolve) => { const on = (i) => { if (i.state === state) { engine.off('item', on); resolve(i); } }; engine.on('item', on); });
   let next = wait('ready'); engine.add('resize-image', [f('photo.jpg')]); await next;
   for (const percent of [50, 50, 75]) { next = wait('done'); engine.start('resize-image', { percent }, out); await next; engine.again('resize-image'); }
@@ -299,10 +298,10 @@ test('a finished file can be edited again without losing the first result', asyn
   assert.equal(fs.readdirSync(out).filter((n) => /jpg$/.test(n)).length, 3);
 });
 
-test('refuses disguised files', async () => {
+test('refuses files that are something else', async () => {
   const r = await convert('mp4-gif', ['virus.mp4', 'playlist.mp4']);
-  assert.deepEqual(r.items.map((i) => [i.state, i.blocked]), [['failed', true], ['failed', true]]);
-  assert.equal((await convert('png-jpg', ['page.png'])).items[0].blocked, true);
+  for (const i of r.items) assert.match(i.error, NOT_REAL);
+  assert.match((await convert('png-jpg', ['page.png'])).items[0].error, NOT_REAL);
   assert.equal((await convert('mp4-gif', ['photo.jpg'])).items.length, 0, 'wrong kind is not added');
   assert.match((await convert('mp4-gif', ['broken.mp4'])).items[0].error, /damaged/);
 });
@@ -313,29 +312,20 @@ test('cancel stops the work and leaves nothing behind', async () => {
   assert.equal(r.files.length, 0);
 });
 
-test('a file that changes after its scan is scanned again', async () => {
+test('a file that changes after it was added is looked at again', async () => {
   fs.copyFileSync(f('silent.mp4'), f('swap.mp4'));
-  const engine = new Engine({ ffmpeg: FFMPEG, guard });
+  const engine = new Engine({ ffmpeg: FFMPEG });
   const wait = (state) => new Promise((resolve) => engine.on('item', (i) => i.state === state && resolve(i)));
   engine.add('mp4-mov', [f('swap.mp4')]);
   await wait('ready');
   fs.copyFileSync(f('virus.mp4'), f('swap.mp4'));
   engine.start('mp4-mov', {}, path.join(dir, 'swap-out'));
-  assert.equal((await wait('failed')).blocked, true);
+  assert.match((await wait('failed')).error, NOT_REAL);
 });
 
-test('Defender really scans, and its answers are understood', async () => {
-  const real = new Guard();
-  if (await real.scanner()) assert.deepEqual(await real.check(f('photo.jpg')), { ok: true, scanned: true, kind: 'jpg' });
-  const fake = (code, out) => { const g = new Guard({ platform: 'win32', tool: process.execPath }); g.exec = async (x) => (/morph-check/.test(x) ? { code: 0, out: '' } : { code, out }); return g.check(f('photo.jpg')); };
-  assert.equal((await fake(2, 'found 1 threats')).blocked, true);
-  assert.deepEqual([(await fake(2, 'hr = 0x80508007')).ok, (await fake(-1, '')).ok], [false, false]);
-  assert.equal(sniff(Buffer.from('MZ' + ' '.repeat(20))), null);
-});
-
-// Runs one PNG to JPG conversion and returns the finished file entry. before() runs once the scan has passed.
-async function save(out, { ffmpeg = FFMPEG, change = () => {}, before = () => {}, tool = 'png-jpg', source = f('see through.png') } = {}) {
-  const engine = new Engine({ ffmpeg, guard });
+// Runs one PNG to JPG conversion and returns the finished file entry. before() runs once it has been added.
+async function save(out, { ffmpeg = FFMPEG, spares, change = () => {}, before = () => {}, tool = 'png-jpg', source = f('see through.png') } = {}) {
+  const engine = new Engine({ ffmpeg, spares });
   change(engine);
   const wait = (...states) => new Promise((resolve) => engine.on('item', (i) => states.includes(i.state) && resolve(i)));
   const scanned = wait('ready', 'failed');
@@ -383,16 +373,45 @@ test('saves while another program holds on to the new file', async (t) => {
   for (const n of files) assert.equal(sniff(fs.readFileSync(path.join(out, n))), 'jpg');
 });
 
-test('says what was really refused', async () => {
+test('a folder closed to MorphKit never costs anyone their file', async (t) => {
+  const closed = path.join(dir, 'protected'), spare = path.join(dir, 'spare'), second = path.join(dir, 'second spare');
+  const jpgs = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((n) => n.endsWith('.jpg')) : []);
+  fs.mkdirSync(closed);
+  // Refused at the door, the way ransomware protection does it.
+  const make = fs.mkdtempSync;
+  const door = t.mock.method(fs, 'mkdtempSync', (p, ...a) => { if (p.startsWith(closed)) throw REFUSAL(); return make(p, ...a); });
+  let item = await save(closed, { spares: [spare, second] });
+  assert.deepEqual([item.error || item.state, item.elsewhere], ['done', spare]);
+  assert.deepEqual([jpgs(closed), jpgs(spare)], [[], ['see through.jpg']]);
+  door.mock.restore();
+  // Refused only when the finished file arrives, and the first spare folder is closed as well.
+  const open = fs.openSync;
+  const slot = t.mock.method(fs, 'openSync', (p, ...a) => { if (String(p).startsWith(closed) || String(p).startsWith(spare)) throw REFUSAL(); return open(p, ...a); });
+  item = await save(closed, { spares: [spare, second] });
+  assert.deepEqual([item.error || item.state, item.elsewhere, jpgs(second)], ['done', second, ['see through.jpg']]);
+  // With nowhere left, it says so.
+  assert.match((await save(closed, { spares: [spare] })).error, /saving in this folder/);
+  slot.mock.restore();
+  item = await save(closed, { spares: [spare] });
+  assert.deepEqual([item.state, item.elsewhere, jpgs(closed)], ['done', '', ['see through.jpg']], 'the chosen folder comes first');
+});
+
+test('says what was really refused', async (t) => {
   // A program that is not there fails to start the same way as one an antivirus has stopped.
   assert.match((await save(path.join(dir, 'no start'), { ffmpeg: path.join(dir, 'gone', 'ffmpeg.exe') })).error, /stopped from starting/);
+  // Test computers may have rights that open any folder, so this refusal is a made-up one.
+  const door = t.mock.method(fs, 'mkdtempSync', () => { throw REFUSAL(); });
+  assert.match((await save(path.join(dir, 'closed'))).error, /saving in this folder/);
+  door.mock.restore();
   if (process.platform !== 'win32') return;
   const me = execFileSync('whoami', { encoding: 'utf8' }).trim(), icacls = (...a) => execFileSync('icacls', a, { stdio: 'ignore' });
-  const locked = f('locked.png'), closed = path.join(dir, 'closed');
-  fs.copyFileSync(f('see through.png'), locked); fs.mkdirSync(closed);
+  const locked = f('locked.png');
+  fs.copyFileSync(f('see through.png'), locked);
   try {
     assert.match((await save(path.join(dir, 'unread'), { source: locked, before: () => icacls(locked, '/deny', `${me}:(RD)`) })).error, /open the original/);
-    icacls(closed, '/deny', `${me}:(WD,AD)`);
-    assert.match((await save(closed)).error, /saving in this folder/);
-  } finally { icacls(locked, '/reset'); icacls(closed, '/reset'); }
+    fs.writeFileSync(f('half.png'), fs.readFileSync(f('see through.png')));
+    const half = t.mock.method(fs.promises, 'copyFile', () => Promise.reject(REFUSAL()));
+    assert.match((await save(path.join(dir, 'half'), { source: f('half.png') })).error, /open the original/);
+    half.mock.restore();
+  } finally { icacls(locked, '/reset'); }
 });

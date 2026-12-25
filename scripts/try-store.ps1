@@ -11,11 +11,15 @@ $signed = "$env:RUNNER_TEMP\MorphKit.appx"
 Copy-Item $package $signed
 & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $signed
 if ($LASTEXITCODE) { throw 'The trial package could not be signed.' }
+Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue
 Add-AppxPackage -Path $signed
 $app = Get-AppxPackage MorphTest.MorphKit
 "installed $($app.PackageFullName), status $($app.Status)"
 node scripts/try-app.mjs "store:$($app.PackageFamilyName)!MorphKit" tried
 $result = $LASTEXITCODE
+'--- the same, with ransomware protection on'
+./scripts/try-protected.ps1 -App "store:$($app.PackageFamilyName)!MorphKit"
+if ($LASTEXITCODE) { $result = 1 }
 'the app''s own files:'
 Get-ChildItem "$env:LOCALAPPDATA\Packages\$($app.PackageFamilyName)\LocalCache" -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 15 | ForEach-Object { "  $($_.FullName.Substring($env:LOCALAPPDATA.Length))" }
 Get-AppxPackage MorphTest.MorphKit | Remove-AppxPackage

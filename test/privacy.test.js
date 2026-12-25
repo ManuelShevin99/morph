@@ -8,7 +8,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { inspect, clean } = require('../src/privacy');
 const { Engine } = require('../src/engine');
-const { Guard, kindOf } = require('../src/guard');
+const { kindOf } = require('../src/kinds');
 const { dateInName } = require('../src/details');
 const { FFMPEG, ff, describe, exif, withNotes, box, full, u16, u32 } = require('./samples');
 
@@ -138,7 +138,7 @@ test('dates in file names', () => {
 });
 test('in the app: a report first, then a copy under a new name', async () => {
   fs.copyFileSync(f('phone.jpg'), f('IMG_20261220_153012.jpg'));
-  const engine = new Engine({ ffmpeg: FFMPEG, guard: new Guard({ platform: 'none' }) }), out = f('saved');
+  const engine = new Engine({ ffmpeg: FFMPEG }), out = f('saved');
   const state = (want) => new Promise((ok, no) => engine.on('item', (i) => { if (i.state === want) ok(i); else if (i.state === 'failed') no(new Error(i.error)); }));
   const ready = state('ready');
   engine.add('clean-privacy', [f('IMG_20261220_153012.jpg')]);

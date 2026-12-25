@@ -7,7 +7,6 @@ const on = (channel) => (fn) => { ipcRenderer.on(channel, (_e, value) => fn(valu
 contextBridge.exposeInMainWorld('morph', {
   mac: process.platform === 'darwin',
   init: call('init'),
-  scanner: call('scanner'),
   set: call('set'),
   chooseFolder: call('choose-folder'),
   // The window hands over files the person chose; only their location is passed on.
@@ -20,6 +19,7 @@ contextBridge.exposeInMainWorld('morph', {
   remove: call('remove'),
   open: call('open'),
   reveal: call('reveal'),
+  drag: (id) => ipcRenderer.send('drag', id),
   onItem: on('item'),
   onRemoved: on('removed'),
 });

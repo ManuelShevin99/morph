@@ -218,7 +218,7 @@ function toGif(info, o, palette) {
 // FFmpeg's own words are for engineers; these are for everyone else.
 function explain(log) {
   if (/No space left|ENOSPC/i.test(log)) return 'Your disk is full. Free up some space, then try again.';
-  if (/Permission denied|EACCES|EPERM|ENOENT/i.test(log)) return 'MorphKit was stopped from saving in this folder. Choose a different one, or allow MorphKit in your antivirus or ransomware protection.';
+  if (/Permission denied|EACCES|EPERM|ENOENT/i.test(log)) return 'MorphKit was stopped from saving in this folder. Choose a different one.';
   if (/EBUSY|being used by another process/i.test(log)) return 'Another program is using this file. Close it there, then try again.';
   if (/password|protected/i.test(log)) return 'This PDF has a password. Remove the password, then try again.';
   if (/Invalid data|moov atom not found|could not find codec|End of file|corrupt/i.test(log)) return 'This file is damaged or incomplete, so it can’t be converted.';

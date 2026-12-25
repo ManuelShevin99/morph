@@ -36,11 +36,11 @@ function syncStudio() {
 function drawEmpty() {
   if (!tool.studio || current()) return;
   const what = { image: 'a picture', video: 'a video', audio: 'a sound', privacy: 'a photo or video' }[tool.studio];
-  const checking = mine().some((i) => i.state === 'scanning');
+  const opening = mine().some((i) => i.state === 'opening');
   $('studio-name').textContent = $('studio-name').title = tool.name;
   $('studio-sum').textContent = '';
-  $('empty-title').textContent = checking ? 'Scanning for threats' : `Drop ${what} here`;
-  $('empty-text').textContent = checking ? 'It opens as soon as it’s safe.' : `or click to choose. Takes ${tool.takes}.`;
+  $('empty-title').textContent = opening ? 'Opening' : `Drop ${what} here`;
+  $('empty-text').textContent = opening ? 'One moment.' : `or click to choose. Takes ${tool.takes}.`;
 }
 function openStudio(id) { openId = id; wanted = true; syncStudio(); }
 function leaveStudio() { if (wanted) { wanted = false; syncStudio(); } }
