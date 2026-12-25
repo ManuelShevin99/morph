@@ -126,6 +126,7 @@ test('every converter', parallel, async (t) => {
       assert.deepEqual([b.readUInt32BE(b.readUInt32LE(18)), b.readUInt32LE(b.readUInt32LE(34))], [0x89504e47, 40]);
     }),
     job('svg-png', 'safety and saving (drawing is checked in the app)', async () => { ok(await convert('svg-png', ['logo.svg'])); assert.equal((await convert('svg-png', ['page.svg'])).items[0].blocked, true); }),
+    job('clean-privacy', 'saves a clean copy (each kind of file has its own test)', async () => { const r = await convert('clean-privacy', ['clip 100% %03d é.mp4', 'sideways.jpg', 'IMG_0001.HEIC', 'really webp.jpg']); ok(r, 4); assert.deepEqual(r.files.map((x) => path.basename(x)).sort(), ['IMG_0001 (clean).heic', 'clip 100% %03d é (clean).mp4', 'really webp (clean).webp', 'sideways (clean).jpg']); }),
     job('png-pdf', 'one PDF', async () => { ok(await convert('png-pdf', ['shot 50%d.png', 'see through.png'])); }),
     job('heic-pdf', 'one PDF, then exact pictures', async () => {
       const r = await convert('heic-pdf', ['IMG_0001.HEIC']); ok(r);
@@ -220,8 +221,8 @@ test('every converter', parallel, async (t) => {
     job('pdf-jpg', 'explains a damaged PDF', async () => { fs.writeFileSync(f('bad.pdf'), '%PDF-1.7\nnothing here'); const r = await convert('pdf-jpg', ['bad.pdf']); assert.match(r.items[0].error, /damaged/); }),
   ]);
   assert.deepEqual(TOOLS.map((x) => x.id).filter((id) => !done.has(id)), [], 'every tool is tested');
-  assert.equal(TOOLS.length, 51);
-  assert.equal(new Set(TOOLS.map((x) => x.id)).size, 51);
+  assert.equal(TOOLS.length, 52);
+  assert.equal(new Set(TOOLS.map((x) => x.id)).size, 52);
 });
 
 test('sizes and edits are always possible ones', () => {

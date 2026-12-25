@@ -277,7 +277,7 @@ function endPending() {
 function status(i) {
   switch (i.state) {
     case 'scanning': return 'Scanning for threats';
-    case 'ready': return `${size(i.bytes)} · ${i.scanned ? 'Safe' : 'File type checked'}`;
+    case 'ready': return i.media && i.media.found ? (i.media.found.length ? `${plural(i.media.found.length, 'private detail')} found` : 'Nothing private found') : `${size(i.bytes)} · ${i.scanned ? 'Safe' : 'File type checked'}`;
     case 'queued': return 'Waiting its turn';
     case 'converting': return `${verbs()[1]} ${i.percent}%`;
     case 'done': return i.label ? `${i.label} · ${size(i.outBytes)}` : `${size(i.bytes)} to ${size(i.outBytes)}`;
@@ -315,7 +315,7 @@ function drawItem(item, still) {
     row.querySelector('.bar').hidden = item.state !== 'converting';
     const button = (name, label, work) => { const b = el('button'); b.append(icon(name)); b.title = label; b.setAttribute('aria-label', `${label}: ${item.name}`); b.onclick = work; return b; };
     const tell = async (promise) => { const problem = await promise; if (problem) toast(problem); };
-    const edit = tool.studio && item.media && !busy(item) ? [button('edit', tool.studio === 'image' ? 'Show' : 'Edit', () => openStudio(item.id))] : [];
+    const edit = tool.studio && item.media && !busy(item) ? [button('edit', /^(image|privacy)$/.test(tool.studio) ? 'Show' : 'Edit', () => openStudio(item.id))] : [];
     row.querySelector('.file-actions').replaceChildren(...edit, ...(item.state === 'done'
       ? [button('open', 'Open', () => tell(morph.open(item.id))), button('folder', 'Show in folder', () => tell(morph.reveal(item.id)))]
       : busy(item) ? [button('close', 'Stop', () => morph.cancel(item.id))] : [button('close', 'Remove', () => morph.remove(item.id))]));
@@ -328,7 +328,7 @@ function drawBench() {
   const count = (state) => list.filter((i) => i.state === state).length;
   const working = list.filter(busy), ready = count('ready'), scanning = count('scanning'), done = count('done');
   $('bench').classList.toggle('has-files', list.length > 0);
-  $('drop-title').textContent = list.length ? 'Add more files' : `Drop ${tool.studio ? { image: 'pictures', video: 'videos', audio: 'audio files' }[tool.studio] : `${tool.from} files`} here`;
+  $('drop-title').textContent = list.length ? 'Add more files' : `Drop ${tool.studio ? { image: 'pictures', video: 'videos', audio: 'audio files', privacy: 'photos or videos' }[tool.studio] : `${tool.from} files`} here`;
   const go = $('go');
   const [does, doing] = verbs();
   let text, action = '', side = '';
@@ -383,7 +383,7 @@ morph.onItem((item) => {
   if (item.tool === tool.id) {
     drawItem(item); drawBench();
     // A new file opens in the preview; news about the others leaves it alone.
-    if (item.media && !(old && old.media)) openStudio(item.id); else if (item.media !== old?.media) syncStudio(); else if (tool.studio === 'image' && item.state !== old?.state) syncStudio(); else if (tool.studio) drawEmpty();
+    if (item.media && !(old && old.media)) openStudio(item.id); else if (item.media !== old?.media) syncStudio(); else if (/^(image|privacy)$/.test(tool.studio) && item.state !== old?.state) syncStudio(); else if (tool.studio) drawEmpty();
   }
   if (!old || old.state !== item.state) drawCount(item.tool);
 });

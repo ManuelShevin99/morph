@@ -51,6 +51,32 @@ function sideways(from, to) {
   fs.writeFileSync(to, Buffer.concat([b.subarray(0, 2), Buffer.from([0xff, 0xe1]), u16(exif.length + 2), exif, b.subarray(2)]));
 }
 
+// Notes like a phone's: place, date, phone, serial number and name, with each one easy to search for.
+function exif() {
+  const data = []; let at = 0;
+  const table = (entries, start, next = 0) => {
+    const size = 2 + entries.length * 12 + 4, rows = [u16(entries.length)], extra = [];
+    let spare = start + size;
+    for (const [tag, type, n, value] of entries) {
+      const v = Buffer.isBuffer(value) ? value : Buffer.from(value, 'latin1');
+      if (v.length <= 4) rows.push(u16(tag), u16(type), u32(n), Buffer.concat([v, Buffer.alloc(4 - v.length)]));
+      else { rows.push(u16(tag), u16(type), u32(n), u32(spare)); extra.push(v); spare += v.length; }
+    }
+    data.push(Buffer.concat([...rows, u32(next), ...extra])); at = spare;
+  };
+  const words = (tag, text) => [tag, 2, text.length + 1, `${text}\0`], parts = (...n) => Buffer.concat(n.flatMap((v) => [u32(v), u32(1)]));
+  const main = (photo, gps) => [words(0x10f, 'Apple'), words(0x110, 'iPhone 17 Pro'), [0x112, 3, 1, u16(6)], words(0x13b, 'Jane Tester'), [0x8769, 4, 1, u32(photo)], [0x8825, 4, 1, u32(gps)]];
+  const photo = [words(0x9003, '2026:12:20 15:30:12'), words(0xa431, 'SN12345678')], gps = [words(1, 'S'), [2, 5, 3, parts(6, 55, 30)], words(3, 'E'), [4, 5, 3, parts(79, 51, 36)]];
+  table(main(0, 0), 8); const second = at; table(photo, second); const third = at; data.length = 0;
+  table(main(second, third), 8); table(photo, second); table(gps, third);
+  return Buffer.concat([Buffer.from('MM\0*'), u32(8), ...data]);
+}
+// Puts those notes into a JPG.
+function withNotes(jpg) {
+  const body = Buffer.concat([Buffer.from('Exif\0\0'), exif()]);
+  return Buffer.concat([jpg.subarray(0, 2), Buffer.from([0xff, 0xe1]), u16(body.length + 2), body, jpg.subarray(2)]);
+}
+
 function make(dir) {
   const f = (name) => path.join(dir, name);
   const picture = ['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=3'];
@@ -118,4 +144,4 @@ function describe(file) {
   return '';
 }
 
-module.exports = { ff, FFMPEG, make, pixel, describe };
+module.exports = { ff, FFMPEG, make, pixel, describe, exif, withNotes, box, full, u16, u32 };

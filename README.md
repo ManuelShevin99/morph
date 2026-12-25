@@ -33,6 +33,8 @@ Only do this for a copy from this project's own Releases page. `SHA256SUMS.txt` 
 
 **Image resizer:** make a picture smaller or larger with a slider, or type an exact width or height. Or enlarge it 2x or 4x with AI (Real-ESRGAN), which sharpens small, blurry and blocky pictures. It runs on your own graphics card or processor, offline.
 
+**Privacy cleaner:** see what a photo or video gives away, such as where it was taken, when, with which phone and by whom, then save a copy without it. The picture and sound aren’t squeezed again, so nothing about them changes. Works on JPG, PNG, WEBP, HEIC, AVIF, MP4 and MOV.
+
 **Video:** MP4 to GIF, MOV to MP4, MP4 to MOV, MKV to MP4, AVI to MP4, WEBM to MP4, MP4 to WEBM, GIF to MP4, MOV to GIF, WEBM to GIF, MP4 to MKV, MP4 to AVI, WMV to MP4, FLV to MP4, MPG to MP4, 3GP to MP4
 
 **Audio:** MP4 to MP3, WAV to MP3, MP3 to WAV, M4A to MP3, FLAC to MP3, OGG to MP3, OPUS to MP3, WMA to MP3, MP4 to WAV, WAV to FLAC, FLAC to WAV, MP3 to M4A, MP3 to OGG

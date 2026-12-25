@@ -105,6 +105,10 @@ const RESIZE = [
   { id: 'percent', name: 'Size', type: 'scale' },
   { id: 'format', name: 'Save as', choices: [choice('same', 'Same type'), choice('jpg', 'JPG'), choice('png', 'PNG'), choice('webp', 'WEBP')] },
 ];
+const PRIVACY = [
+  { id: 'date', name: 'Date', half: true, choices: [choice('remove', 'Remove'), choice('keep', 'Keep')] },
+  { id: 'name', name: 'File name', half: true, choices: [choice('keep', 'Keep'), choice('new', 'New')] },
+];
 
 // id is always from-to; accept lists what may be dropped on it; preset is the starting choice.
 const tool = (category, from, to, about, accept, options, preset, words = '') => ({
@@ -174,6 +178,10 @@ const TOOLS = [
     'image', 'Resize', 'Image', 'Resize a picture, or upscale it with AI', ['.jpg', '.jpeg', '.jfif', '.png', '.webp', '.heic', '.heif', '.avif', '.tif', '.tiff', '.bmp'],
     RESIZE, { method: 'plain', times: '4', model: 'best', percent: 50, format: 'same' },
     'resizer resolution pixels dimensions scale bigger smaller larger enlarge reduce increase shrink upscale upscaler upscaling ai 2x 4x enhance sharpen pixelated blurry quality compress photo picture jpg png'),
+  editor('clean-privacy', 'Privacy cleaner', 'Clean', 'Cleaning', 'privacy', 'JPG, PNG, WEBP, HEIC, AVIF, MP4 and MOV',
+    'image', 'Clean', 'Privacy', 'See what a photo or video gives away, and remove it', ['.jpg', '.jpeg', '.jfif', '.png', '.webp', '.heic', '.heif', '.avif', '.mp4', '.m4v', '.mov', '.3gp', '.3g2'],
+    PRIVACY, { date: 'remove', name: 'keep' },
+    'cleaner cleaning private metadata exif gps location place address date camera phone hidden data info details remove strip delete erase anonymous anonymize safe share photo picture video iphone xmp iptc c2pa prompt'),
   tool('document', 'JPG', 'PDF', 'Turn photos and scans into one file', ['.jpg', '.jpeg', '.jfif', '.png', '.webp', '.heic', '.heif'], TO_PDF, { pages: 'one', paper: 'fit' }, 'jpeg png image picture photo scan combine merge document'),
   tool('document', 'PDF', 'JPG', 'Save every page as a picture', ['.pdf'], PDF_JPG, { dpi: '200' }, 'jpeg image picture pages export document'),
   tool('document', 'PNG', 'PDF', 'Screenshots and designs in one file', ['.png'], TO_PDF, { pages: 'one', paper: 'fit' }, 'image picture screenshot combine merge document'),

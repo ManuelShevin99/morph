@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-const { make, ff, describe } = createRequire(import.meta.url)('../test/samples.js');
+const { make, ff, describe, withNotes } = createRequire(import.meta.url)('../test/samples.js');
 const [exe, given, source] = process.argv.slice(2);
 const work = path.resolve(given), saves = path.join(work, 'saves'), data = exe.startsWith('store:') ? path.join(process.env.APPDATA, 'MorphKit') : path.join(work, 'data'), samples = path.join(work, 'samples');
 fs.rmSync(work, { recursive: true, force: true });
@@ -81,10 +81,13 @@ try {
     ['mp4-mp3', ['clip.mp4'], {}, /mp3/], ['wav-flac', ['tone.wav'], {}, /flac/], ['crop-audio', ['beep.wav'], {}, /Audio/],
     ['heic-jpg', ['IMG_0001.HEIC'], {}, /400x512/], ['png-webp', ['see through.png'], {}, /webp/], ['svg-png', ['logo.svg'], {}, /png/], ['avif-jpg', ['new.avif'], {}, /400x300/],
     ['jpg-pdf', ['photo.jpg', 'sideways.jpg'], {}, null], ['pdf-png', ['PDF'], { dpi: '100' }, /png/],
+    ['clean-privacy', ['private.jpg'], {}, /400x300/], ['clean-privacy', ['private.mp4'], {}, /h264/],
     ['edit-video', ['halves.mp4'], {}, /h264/], ['resize-image', ['photo.jpg'], { method: 'plain', percent: 50 }, /200x150/],
     ['resize-image', ['small.jpg'], { method: 'ai', times: '2', model: 'fast' }, /400x300/], ['resize-image', ['small.jpg'], { method: 'ai', times: '4', model: 'best' }, /800x600/],
   ];
   fs.copyFileSync(f('clip 100% %03d é.mp4'), f('clip.mp4'));
+  fs.writeFileSync(f('private.jpg'), withNotes(fs.readFileSync(f('photo.jpg'))));
+  ff('-i', f('halves.mp4'), '-c', 'copy', '-metadata', 'location=+06.9271+079.8612/', '-metadata', 'creation_time=2026-12-20T10:00:00Z', '-metadata', 'artist=Jane Tester', f('private.mp4'));
   for (const [tool, names, options, want] of jobs) {
     if (stuck) break;
     const began = Date.now(), before = new Set(fs.readdirSync(saves));
@@ -96,6 +99,7 @@ try {
       await cdp('DOM.setFileInputFiles', { nodeId, files: paths });
       await until(`items.size===${names.length}&&[...items.values()].every(i=>/ready|failed/.test(i.state))`, 60, 'the files to be checked');
       if (tool === 'edit-video' || tool === 'resize-image') { await until("document.getElementById('stage').classList.contains('ready')", 40, 'the preview'); await sleep(400); }
+      if (tool === 'clean-privacy') { await sleep(700); await shot(`${tool}${path.extname(names[0])}-before`); }
       await ev("document.getElementById('go').click()");
       await until("[...items.values()].every(i=>/done|failed/.test(i.state))", 240, 'the result');
       const bad = await ev("[...items.values()].map(i=>i.error).filter(Boolean).join('; ')");
@@ -104,7 +108,7 @@ try {
       if (!made.length) throw new Error('nothing was saved');
       if (want && !want.test(describe(made[0]))) throw new Error(`the result is wrong: ${describe(made[0]).slice(-400)}`);
       console.log('ok   ', tool, options.model ? `AI ${options.model} ${options.times}x` : '', `${Date.now() - began} ms`);
-      if (/edit-video|resize-image/.test(tool)) { await sleep(700); await shot(`${tool}${options.model ? `-${options.model}` : ''}`); }
+      if (/edit-video|resize-image|clean-privacy/.test(tool)) { await sleep(700); await shot(`${tool}${tool === 'clean-privacy' ? path.extname(names[0]) : ''}${options.model ? `-${options.model}` : ''}`); }
     } catch (e) { problems.push(`${tool}: ${e.message}`); console.log('FAIL ', tool, e.message); await shot(`failed-${tool}`); }
   }
   if (stuck) throw new Error('the app froze');
