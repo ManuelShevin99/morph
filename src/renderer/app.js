@@ -276,21 +276,21 @@ function endPending() {
 
 function status(i) {
   switch (i.state) {
-    case 'scanning': return 'Scanning for threats';
-    case 'ready': return `${size(i.bytes)} · ${i.scanned ? 'Safe' : 'File type checked'}`;
+    case 'opening': return 'Opening';
+    case 'ready': return size(i.bytes);
     case 'queued': return 'Waiting its turn';
     case 'converting': return `${verbs()[1]} ${i.percent}%`;
     case 'done': return `${i.label ? `${i.label} · ${size(i.outBytes)}` : `${size(i.bytes)} to ${size(i.outBytes)}`}${i.elsewhere ? ` · in ${place(i.elsewhere)}` : ''}`;
     default: return i.error;
   }
 }
-const BADGE = { scanning: 'shield', ready: 'shield', queued: 'shield', done: 'check', failed: 'alert' };
+const BADGE = { done: 'check', failed: 'alert' };
 function drawItem(item, still) {
   let row = rows.get(item.id);
   if (!row) {
     row = el('li', 'file');
     const outer = el('div'), inner = el('div', 'file-in'), badge = el('span', 'badge'), words = el('div', 'file-words');
-    badge.append(icon('shield'));
+    badge.append(icon(tool.category));
     words.append(el('div', 'file-name', item.name), el('div', 'file-status'));
     const bar = el('div', 'bar');
     bar.append(el('span'));
@@ -312,7 +312,7 @@ function drawItem(item, still) {
     row.dataset.state = item.state;
     row.querySelector('.file-in').draggable = item.state === 'done';
     row.querySelector('.file-in').title = item.state === 'done' ? 'Drag to any folder' : '';
-    setIcon(row.querySelector('.badge'), item.state === 'converting' ? tool.category : BADGE[item.state]);
+    setIcon(row.querySelector('.badge'), BADGE[item.state] || tool.category);
     if (still) line.textContent = words; else blend(line, () => { line.textContent = words; });
     line.title = item.state === 'failed' ? words : '';
     row.querySelector('.bar').hidden = item.state !== 'converting';
@@ -329,7 +329,7 @@ function drawItem(item, still) {
 function drawBench() {
   const list = mine();
   const count = (state) => list.filter((i) => i.state === state).length;
-  const working = list.filter(busy), ready = count('ready'), scanning = count('scanning'), done = count('done');
+  const working = list.filter(busy), ready = count('ready'), opening = count('opening'), done = count('done');
   $('bench').classList.toggle('has-files', list.length > 0);
   $('drop-title').textContent = list.length ? 'Add more files' : `Drop ${tool.studio ? { image: 'pictures', video: 'videos', audio: 'audio files' }[tool.studio] : `${tool.from} files`} here`;
   const go = $('go');
@@ -342,8 +342,8 @@ function drawBench() {
     text = `${doing} ${percent}%`;
     go.style.setProperty('--done', percent);
     side = 'cancel';
-  } else if (ready) { text = scanning ? `${does} ${plural(ready, 'file')}` : ready > 1 ? `${does} ${ready} files` : does; action = 'start'; if (done) side = 'clear'; }
-  else if (scanning) text = 'Scanning for threats';
+  } else if (ready) { text = opening ? `${does} ${plural(ready, 'file')}` : ready > 1 ? `${does} ${ready} files` : does; action = 'start'; if (done) side = 'clear'; }
+  else if (opening) text = 'Opening';
   else if (done) { text = 'Show in folder'; action = 'reveal'; side = 'clear'; }
   else text = does;
   if ($('go-text').textContent !== text) {
@@ -482,9 +482,4 @@ $('folder').onclick = async () => drawFolder(await morph.chooseFolder());
   choose(settings.tool, true);
   arrange();
   document.body.dataset.ready = '1';
-  const scanner = await morph.scanner();
-  $('safety').classList.toggle('on', Boolean(scanner));
-  $('safety').title = scanner ? `${scanner} scans every file you add` : 'File types are checked';
-  $('safety-title').textContent = scanner ? 'Safety scan is on' : morph.mac ? 'File check is on' : 'Basic checks only';
-  $('safety-text').textContent = scanner ? `${scanner} scans every file you add.` : morph.mac ? 'Fake files are blocked. Macs have no virus scanner MorphKit can use.' : 'No virus scanner answered, so only file types are checked.';
 })();

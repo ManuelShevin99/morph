@@ -75,8 +75,6 @@ try {
   };
   await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('DOM.enable');
   await until("document.body.dataset.ready==='1'", 30, 'the window to be ready');
-  await until("!/Starting/.test(document.getElementById('safety-title').textContent)", 60, 'the safety check');
-  console.log('safety:', await ev("document.getElementById('safety-title').textContent+' / '+document.getElementById('safety-text').textContent"));
   await sleep(800); await shot('home');
 
   // tool, files, chosen options, and what the result must contain

@@ -1,4 +1,4 @@
-// Keeps the list of files: scans each one as it arrives, converts it when asked, and saves the result.
+// Keeps the list of files: looks at each one as it arrives, converts it when asked, and saves the result.
 const { EventEmitter } = require('node:events');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
@@ -7,7 +7,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { byId, cleanOptions, cleanEdit } = require('./tools');
 const { scaled, percentOf, tooLarge } = require('./renderer/shape');
-const { kindOf } = require('./guard');
+const { kindOf, kindFits } = require('./kinds');
 const { place, freePath, safeName } = require('./files');
 const { parseProbe, toVideo, toAudio, toPicture, toGif, toEdit, fromPixels, toCrop, croppedType, toLook, toSize, resizedType, explain } = require('./recipes');
 const { picturesToPdf, pdfToPictures, orientation } = require('./pdf');
@@ -27,10 +27,11 @@ const REFUSED = /Permission denied|EACCES|EPERM|No such file|PDF reader stopped/
 const startFailed = (e) => /^spawn/.test(e.syscall || '');
 const NOT_STARTED = 'A part of MorphKit was stopped from starting, most likely by your antivirus. Allow MorphKit there, then try again.';
 const clear = (hold) => { if (hold) fs.rm(hold, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }, () => {}); };
+const GONE = 'This file has been moved or deleted.';
 const CLOSED = 'MorphKit isn’t allowed to open the original file. Copy it to another folder, then add the copy.';
 async function readable(file) {
   try { await (await fs.promises.open(file, 'r')).close(); } catch (e) {
-    if (e.code === 'ENOENT') throw new Problem('This file has been moved or deleted.');
+    if (e.code === 'ENOENT') throw new Problem(GONE);
     throw REFUSED.test(e.code) ? new Problem(CLOSED) : e;
   }
 }
@@ -39,25 +40,24 @@ class Engine extends EventEmitter {
   // drawSvg(bytes, longest side) -> PNG bytes. Vector art is drawn by the app's own sealed-off window.
   // looks: a private folder for preview copies, emptied when the app closes.
   // spares: where files go when the chosen folder is closed to MorphKit, best first.
-  constructor({ ffmpeg, guard, drawSvg, looks, upscaler, spares = [] }) {
+  constructor({ ffmpeg, drawSvg, looks, upscaler, spares = [] }) {
     super();
     this.spares = spares;
     this.refused = new Map(); // folder -> when it last turned MorphKit away
     this.upscaler = upscaler; // enlarges pictures with AI; see src/upscale
     this.looks = looks || path.join(os.tmpdir(), `morph-looks-${process.pid}-${crypto.randomUUID().slice(0, 8)}`);
     this.ffmpeg = ffmpeg;
-    this.guard = guard;
     this.drawSvg = drawSvg;
     this.items = new Map();
-    this.scanQueue = [];
-    this.scanning = 0;
+    this.arrivals = [];
+    this.opening = 0;
     this.work = []; // conversions waiting for a turn
     this.running = { heavy: 0, light: 0 };
   }
 
   view(item) {
-    const { id, tool, name, bytes, state, percent, error, blocked, scanned, outBytes, label, media, after, elsewhere } = item;
-    return { id, tool, name, bytes, state, percent, error, blocked, scanned, outBytes, label, media, elsewhere, compare: Boolean(after) };
+    const { id, tool, name, bytes, state, percent, error, outBytes, label, media, after, elsewhere } = item;
+    return { id, tool, name, bytes, state, percent, error, outBytes, label, media, elsewhere, compare: Boolean(after) };
   }
   change(item, values) {
     if (this.items.get(item.id) !== item) return;
@@ -65,7 +65,7 @@ class Engine extends EventEmitter {
     this.emit('item', this.view(item));
   }
 
-  /* ---------- Adding and scanning ---------- */
+  /* ---------- Adding ---------- */
   // -> { added, skipped }
   add(toolId, files) {
     const tool = byId.get(toolId);
@@ -77,42 +77,44 @@ class Engine extends EventEmitter {
       try { stat = fs.statSync(file); } catch { /* gone */ }
       if (!stat || !stat.isFile() || !tool.accept.includes(path.extname(file).toLowerCase()) || present.has(file.toLowerCase())) continue;
       present.add(file.toLowerCase());
-      const item = { id: crypto.randomUUID(), tool: toolId, path: file, name: path.basename(file), bytes: stat.size, state: 'scanning', percent: 0, stop: new AbortController() };
+      const item = { id: crypto.randomUUID(), tool: toolId, path: file, name: path.basename(file), bytes: stat.size, state: 'opening', percent: 0, stop: new AbortController() };
       this.items.set(item.id, item);
-      this.scanQueue.push(item);
+      this.arrivals.push(item);
       added++;
       this.emit('item', this.view(item));
     }
-    this.pumpScans();
+    this.pumpArrivals();
     return { added, skipped: files.length - added };
   }
-  pumpScans() {
-    while (this.scanning < 3 && this.scanQueue.length) {
-      const item = this.scanQueue.shift();
+  pumpArrivals() {
+    while (this.opening < 3 && this.arrivals.length) {
+      const item = this.arrivals.shift();
       if (item.stop.signal.aborted) continue;
-      this.scanning++;
-      this.scan(item).then((ok) => { if (ok) this.change(item, { state: 'ready' }); })
-        .finally(() => { this.scanning--; this.pumpScans(); });
+      this.opening++;
+      this.look(item).then((ok) => { if (ok) this.change(item, { state: 'ready' }); })
+        .finally(() => { this.opening--; this.pumpArrivals(); });
     }
   }
-  async scan(item) {
+  // Finds out what the file really is, and for editors how large and how long.
+  async look(item) {
     const mark = await stamp(item.path);
-    const answer = await this.guard.check(item.path, item.stop.signal);
-    if (item.stop.signal.aborted) return false;
-    if (!answer.ok) { this.change(item, { state: 'failed', error: answer.error, blocked: answer.blocked }); return false; }
-    item.kind = answer.kind;
-    item.scanned = answer.scanned;
-    item.stamp = mark;
-    const { studio } = byId.get(item.tool);
-    if (!studio) return true;
-    try { item.media = await this.measure(item, studio); return !item.stop.signal.aborted; } catch (e) {
+    try {
+      const kind = await kindOf(item.path).catch((e) => { throw e.code === 'ENOENT' ? new Problem(GONE) : REFUSED.test(e.code) ? new Problem(CLOSED) : e; });
+      if (!kindFits(item.path, kind)) throw new Problem(`This file isn’t really ${path.extname(item.path).slice(1).toUpperCase()}, so it can’t be converted.`);
+      item.kind = kind;
+      item.stamp = mark;
+      const { studio } = byId.get(item.tool);
+      if (!studio) return !item.stop.signal.aborted;
+      item.media = await this.measure(item, studio);
+      return !item.stop.signal.aborted;
+    } catch (e) {
       if (item.stop.signal.aborted) return false;
       item.kind = null; // nothing to try again: the file itself is the trouble
       this.change(item, { state: 'failed', error: e instanceof Problem ? e.message : startFailed(e) ? NOT_STARTED : explain(e.message) });
       return false;
     }
   }
-  // Editors show a file's true size before anything is chosen. Only runs once the scan has passed.
+  // Editors show a file's true size before anything is chosen. 
   async measure(item, studio) {
     if (studio === 'video') {
       const info = await this.probe(item.path, item);
@@ -203,7 +205,7 @@ class Engine extends EventEmitter {
     if (!item || !item.media || byId.get(item.tool).studio !== 'image') return 0;
     let hold;
     try {
-      if ((await stamp(item.path)) !== item.stamp) return 0; // changed since its scan, so it stays closed
+      if ((await stamp(item.path)) !== item.stamp) return 0; // changed since it was added
       fs.mkdirSync(this.looks, { recursive: true });
       hold = fs.mkdtempSync(path.join(this.looks, 'weigh-'));
       stop.signal.throwIfAborted();
@@ -233,7 +235,7 @@ class Engine extends EventEmitter {
     })();
     return item.preparing;
   }
-  // The file behind a preview. Nothing that hasn't passed the scan has one.
+  // The file behind a preview.
   lookOf(id, after) {
     const item = this.items.get(id);
     if (!item || !item.media) return null;
@@ -252,7 +254,7 @@ class Engine extends EventEmitter {
     const groups = tool.to === 'PDF' && chosen.pages === 'one' ? [items] : items.map((i) => [i]);
     for (const group of groups) {
       const stop = new AbortController();
-      for (const item of group) { item.stop = stop; item.group = group; this.change(item, { state: 'queued', percent: 0, error: '', blocked: false }); }
+      for (const item of group) { item.stop = stop; item.group = group; this.change(item, { state: 'queued', percent: 0, error: '' }); }
       this.work.push({ tool, options: chosen, folder, items: group, stop });
     }
     this.pump();
@@ -275,8 +277,8 @@ class Engine extends EventEmitter {
     let hold;
     try {
       all({ state: 'converting', percent: 0 });
-      // Scanned earlier, but if the file has changed since then, it has to pass again.
-      for (const item of items) if ((await stamp(item.path)) !== item.stamp && !(await this.scan(item))) throw new Problem(item.error);
+      // If the file has changed since it was added, it is looked at again.
+      for (const item of items) if ((await stamp(item.path)) !== item.stamp && !(await this.look(item))) throw new Problem(item.error);
       stop.signal.throwIfAborted();
       for (const item of items) await readable(item.path);
       const report = (percent) => { const p = Math.min(99, Math.floor(percent)); if (p > items[0].percent) all({ percent: p }); };

@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Menu, session, 
 const fs = require('node:fs');
 const path = require('node:path');
 const { Engine, sweep } = require('./engine');
-const { Guard, KINDS } = require('./guard');
+const { KINDS } = require('./kinds');
 const { drawSvg } = require('./svg');
 const { Upscaler, SCHEME } = require('./upscale');
 const { CATEGORIES, TOOLS, byId, cleanOptions } = require('./tools');
@@ -11,11 +11,10 @@ const ROOT = path.join(__dirname, '..');
 const MAC = process.platform === 'darwin';
 // Only used when run from the project folder; the packaged app carries its icon inside.
 const iconFile = () => path.join(ROOT, 'build', fs.readdirSync(path.join(ROOT, 'build')).find((f) => /^morph-.*\.ico$/.test(f)) || 'morph.ico');
-const guard = new Guard();
 let win, engine, upscaler, dragIcon;
 let settings = { theme: 'dark', folder: '', tool: 'mp4-gif', options: {} };
 
-// Previews reach the window through this address only, and only for files that passed the scan.
+// Previews reach the window through this address only, and only for files that were added.
 protocol.registerSchemesAsPrivileged([{ scheme: 'morph-media', privileges: { standard: true, secure: true, stream: true } },
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
@@ -59,7 +58,7 @@ function start() {
   const looks = path.join(app.getPath('userData'), 'previews');
   fs.rmSync(looks, { recursive: true, force: true, maxRetries: 3 }); // left by a crash or power cut
   upscaler = new Upscaler(app.isPackaged ? path.join(process.resourcesPath, 'ai') : path.join(ROOT, 'vendor', 'ai'));
-  engine = new Engine({ ffmpeg: path.join(bin, MAC ? 'ffmpeg' : 'ffmpeg.exe'), guard, drawSvg, looks, upscaler, spares: spares() });
+  engine = new Engine({ ffmpeg: path.join(bin, MAC ? 'ffmpeg' : 'ffmpeg.exe'), drawSvg, looks, upscaler, spares: spares() });
   protocol.handle('morph-media', serveLook);
   let busy = false;
   engine.on('item', (item) => {
@@ -148,7 +147,6 @@ app.on('will-quit', () => { if (engine) { engine.shutdown(); upscaler.close(); }
 const handle = (channel, fn) => ipcMain.handle(channel, (_e, ...args) => fn(...args));
 
 handle('init', () => ({ categories: CATEGORIES, tools: TOOLS, settings: publicSettings(), items: [...engine.items.values()].map((i) => engine.view(i)) }));
-handle('scanner', () => guard.scanner());
 handle('set', ({ theme, tool, options } = {}) => {
   if (theme === 'light' || theme === 'dark') { settings.theme = theme; nativeTheme.themeSource = theme; if (!MAC) win.setTitleBarOverlay(overlay()); }
   if (byId.has(tool)) { settings.tool = tool; if (options) settings.options[tool] = cleanOptions(byId.get(tool), options); }
