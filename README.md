@@ -47,6 +47,8 @@ Everything stays on your computer. Originals are never changed or replaced. Prev
 
 MorphKit saves to the folder you choose. If Windows protects that folder, the file goes to Downloads > MorphKit instead, and MorphKit tells you. You can drag any finished file from the list to another folder.
 
+Converted files don’t carry over the place, phone or camera details, or, except in music, the name saved inside the original. Your originals keep them. MorphKit can’t find everything, so check a file yourself if it really matters.
+
 MorphKit does not scan files for viruses. That is your computer’s own antivirus’s job.
 
 ## Working on it
