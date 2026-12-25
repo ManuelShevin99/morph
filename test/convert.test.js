@@ -408,17 +408,19 @@ test('a folder closed to MorphKit never costs anyone their file', async (t) => {
 test('says what was really refused', async (t) => {
   // A program that is not there fails to start the same way as one an antivirus has stopped.
   assert.match((await save(path.join(dir, 'no start'), { ffmpeg: path.join(dir, 'gone', 'ffmpeg.exe') })).error, /stopped from starting/);
+  // Test computers may have rights that open any folder, so this refusal is a made-up one.
+  const door = t.mock.method(fs, 'mkdtempSync', () => { throw REFUSAL(); });
+  assert.match((await save(path.join(dir, 'closed'))).error, /saving in this folder/);
+  door.mock.restore();
   if (process.platform !== 'win32') return;
   const me = execFileSync('whoami', { encoding: 'utf8' }).trim(), icacls = (...a) => execFileSync('icacls', a, { stdio: 'ignore' });
-  const locked = f('locked.png'), closed = path.join(dir, 'closed');
-  fs.copyFileSync(f('see through.png'), locked); fs.mkdirSync(closed);
+  const locked = f('locked.png');
+  fs.copyFileSync(f('see through.png'), locked);
   try {
     assert.match((await save(path.join(dir, 'unread'), { source: locked, before: () => icacls(locked, '/deny', `${me}:(RD)`) })).error, /open the original/);
     fs.writeFileSync(f('half.png'), fs.readFileSync(f('see through.png')));
     const half = t.mock.method(fs.promises, 'copyFile', () => Promise.reject(REFUSAL()));
     assert.match((await save(path.join(dir, 'half'), { source: f('half.png') })).error, /open the original/);
     half.mock.restore();
-    icacls(closed, '/deny', `${me}:(WD,AD)`);
-    assert.match((await save(closed)).error, /saving in this folder/);
-  } finally { icacls(locked, '/reset'); icacls(closed, '/reset'); }
+  } finally { icacls(locked, '/reset'); }
 });
