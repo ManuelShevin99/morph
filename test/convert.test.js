@@ -405,7 +405,7 @@ test('a folder closed to MorphKit never costs anyone their file', async (t) => {
   assert.deepEqual([item.state, item.elsewhere, jpgs(closed)], ['done', '', ['see through.jpg']], 'the chosen folder comes first');
 });
 
-test('says what was really refused', async () => {
+test('says what was really refused', async (t) => {
   // A program that is not there fails to start the same way as one an antivirus has stopped.
   assert.match((await save(path.join(dir, 'no start'), { ffmpeg: path.join(dir, 'gone', 'ffmpeg.exe') })).error, /stopped from starting/);
   if (process.platform !== 'win32') return;
@@ -414,6 +414,10 @@ test('says what was really refused', async () => {
   fs.copyFileSync(f('see through.png'), locked); fs.mkdirSync(closed);
   try {
     assert.match((await save(path.join(dir, 'unread'), { source: locked, before: () => icacls(locked, '/deny', `${me}:(RD)`) })).error, /open the original/);
+    fs.writeFileSync(f('half.png'), fs.readFileSync(f('see through.png')));
+    const half = t.mock.method(fs.promises, 'copyFile', () => Promise.reject(REFUSAL()));
+    assert.match((await save(path.join(dir, 'half'), { source: f('half.png') })).error, /open the original/);
+    half.mock.restore();
     icacls(closed, '/deny', `${me}:(WD,AD)`);
     assert.match((await save(closed)).error, /saving in this folder/);
   } finally { icacls(locked, '/reset'); icacls(closed, '/reset'); }

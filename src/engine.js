@@ -27,10 +27,11 @@ const REFUSED = /Permission denied|EACCES|EPERM|No such file|PDF reader stopped/
 const startFailed = (e) => /^spawn/.test(e.syscall || '');
 const NOT_STARTED = 'A part of MorphKit was stopped from starting, most likely by your antivirus. Allow MorphKit there, then try again.';
 const clear = (hold) => { if (hold) fs.rm(hold, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }, () => {}); };
+const CLOSED = 'MorphKit isn’t allowed to open the original file. Copy it to another folder, then add the copy.';
 async function readable(file) {
   try { await (await fs.promises.open(file, 'r')).close(); } catch (e) {
     if (e.code === 'ENOENT') throw new Problem('This file has been moved or deleted.');
-    throw REFUSED.test(e.code) ? new Problem('MorphKit isn’t allowed to open the original file. Copy it to another folder, then add the copy.') : e;
+    throw REFUSED.test(e.code) ? new Problem(CLOSED) : e;
   }
 }
 
@@ -499,7 +500,7 @@ const stamp = async (file) => { try { const s = await fs.promises.stat(file); re
 // Pictures are copied under a plain name first: FFmpeg reads "%" in a picture's name as a pattern.
 async function copyIn(item, hold, n) {
   const copy = path.join(hold, `in-${n}.${item.kind}`);
-  await fs.promises.copyFile(item.path, copy);
+  try { await fs.promises.copyFile(item.path, copy); } catch (e) { throw REFUSED.test(e.code) ? new Problem(CLOSED) : e; }
   return copy;
 }
 function dropAfter(item) { if (item.after) fs.rm(item.after, { force: true, maxRetries: 5, retryDelay: 200 }, () => {}); item.after = null; }
