@@ -6,7 +6,9 @@ A free, open-source file converter for Windows and Mac. Everything happens on yo
 
 ## Download
 
-Get the newest version from this project's **Releases** page.
+**Windows:** [get MorphKit from the Microsoft Store](https://apps.microsoft.com/detail/9P6ZRPQQDDNJ). This is the easiest way: Microsoft signs it and the Store keeps it up to date.
+
+**Mac, or Windows without the Store:** get the newest file from the [Releases page](https://github.com/ManuelShevin99/morphkit/releases/latest).
 
 | Your computer | File |
 |---|---|
@@ -16,9 +18,9 @@ Get the newest version from this project's **Releases** page.
 
 Macs need macOS 13 or newer.
 
-MorphKit has no paid signing certificate yet, so your computer will ask before opening it the first time:
+The files on the Releases page have no paid signing certificate yet, so your computer will ask before opening them the first time:
 
-- **Windows:** if "Windows protected your PC" appears, choose **More info**, then **Run anyway**. PCs with Smart App Control switched on can block MorphKit completely. Please leave Smart App Control on; MorphKit can't be used there until it is signed.
+- **Windows:** if "Windows protected your PC" appears, choose **More info**, then **Run anyway**. PCs with Smart App Control switched on can block MorphKit completely. Please leave Smart App Control on, and use the Microsoft Store version instead.
 - **Mac:** drag MorphKit to Applications and open it once. Then go to **System Settings > Privacy & Security**, scroll down, and choose **Open Anyway**.
 
 Only do this for a copy from this project's own Releases page. `SHA256SUMS.txt` there lists the fingerprint of every file.
