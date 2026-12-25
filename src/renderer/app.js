@@ -28,11 +28,11 @@ const verbs = () => (tool.studio === 'image' && settings.options[tool.id].method
 const busy = (i) => i.state === 'queued' || i.state === 'converting';
 
 let toastTimer;
-function toast(text) {
+function toast(text, time = 3600) {
   $('toast').textContent = text;
   $('toast').classList.add('on');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $('toast').classList.remove('on'), 3600);
+  toastTimer = setTimeout(() => $('toast').classList.remove('on'), time);
 }
 // Swaps words with a short soft blend. Starting again mid-way is fine.
 function blend(node, change) {
@@ -280,7 +280,7 @@ function status(i) {
     case 'ready': return `${size(i.bytes)} · ${i.scanned ? 'Safe' : 'File type checked'}`;
     case 'queued': return 'Waiting its turn';
     case 'converting': return `${verbs()[1]} ${i.percent}%`;
-    case 'done': return i.label ? `${i.label} · ${size(i.outBytes)}` : `${size(i.bytes)} to ${size(i.outBytes)}`;
+    case 'done': return `${i.label ? `${i.label} · ${size(i.outBytes)}` : `${size(i.bytes)} to ${size(i.outBytes)}`}${i.elsewhere ? ` · in ${place(i.elsewhere)}` : ''}`;
     default: return i.error;
   }
 }
@@ -301,6 +301,7 @@ function drawItem(item, still) {
     row.append(outer);
     row.querySelector('.file-name').title = item.name;
     if (tool.studio) inner.onclick = (e) => { if (!e.target.closest('.file-actions') && items.get(item.id)?.media) openStudio(item.id); };
+    inner.ondragstart = (e) => { e.preventDefault(); morph.drag(item.id); };
     rows.set(item.id, row);
     $('files').append(row);
     if (!still) { row.classList.add('away'); row.getBoundingClientRect(); row.classList.remove('away'); }
@@ -309,6 +310,8 @@ function drawItem(item, still) {
   const line = row.querySelector('.file-status');
   if (row.dataset.state !== item.state) {
     row.dataset.state = item.state;
+    row.querySelector('.file-in').draggable = item.state === 'done';
+    row.querySelector('.file-in').title = item.state === 'done' ? 'Drag to any folder' : '';
     setIcon(row.querySelector('.badge'), item.state === 'converting' ? tool.category : BADGE[item.state]);
     if (still) line.textContent = words; else blend(line, () => { line.textContent = words; });
     line.title = item.state === 'failed' ? words : '';
@@ -367,7 +370,7 @@ function drawCount(id) {
   chip.classList.toggle('on', n > 0);
 }
 
-let round = 0;
+let round = 0, told = '';
 $('go').onclick = () => {
   const { action } = $('go').dataset;
   if (action === 'start') { round++; morph.start(tool.id, tool.studio && tool.studio !== 'image' ? Object.fromEntries(mine().map((i) => [i.id, edits.get(i.id)]).filter(([, e]) => e)) : undefined); }
@@ -379,6 +382,10 @@ $('side-action').onclick = () => {
 };
 morph.onItem((item) => {
   const old = items.get(item.id);
+  if (item.elsewhere && !old?.elsewhere && told !== item.elsewhere) {
+    told = item.elsewhere;
+    toast(`${morph.mac ? 'Your Mac' : 'Windows'} protects the folder you chose, so MorphKit saved to ${place(item.elsewhere)}. Drag finished files from the list to wherever you want them.`, 9000);
+  }
   items.set(item.id, { ...item, round: item.state === 'queued' ? round : old && old.round });
   if (item.tool === tool.id) {
     drawItem(item); drawBench();
@@ -454,8 +461,10 @@ $('theme').onclick = () => {
   morph.set({ theme: settings.theme });
   if (calm.matches || !document.startViewTransition) drawTheme(); else document.startViewTransition(drawTheme).ready.catch(() => {}); // skipped when the window is hidden
 };
+const place = (folder) => folder.split(/[\\/]/).filter(Boolean).slice(-2).join(' › ');
 function drawFolder(folder) {
-  $('folder-name').textContent = folder.split(/[\\/]/).filter(Boolean).slice(-2).join(' › ');
+  told = '';
+  $('folder-name').textContent = place(folder);
   $('folder').title = folder;
 }
 $('folder').onclick = async () => drawFolder(await morph.chooseFolder());

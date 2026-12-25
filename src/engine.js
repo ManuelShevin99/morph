@@ -37,8 +37,11 @@ async function readable(file) {
 class Engine extends EventEmitter {
   // drawSvg(bytes, longest side) -> PNG bytes. Vector art is drawn by the app's own sealed-off window.
   // looks: a private folder for preview copies, emptied when the app closes.
-  constructor({ ffmpeg, guard, drawSvg, looks, upscaler }) {
+  // spares: where files go when the chosen folder is closed to MorphKit, best first.
+  constructor({ ffmpeg, guard, drawSvg, looks, upscaler, spares = [] }) {
     super();
+    this.spares = spares;
+    this.refused = new Map(); // folder -> when it last turned MorphKit away
     this.upscaler = upscaler; // enlarges pictures with AI; see src/upscale
     this.looks = looks || path.join(os.tmpdir(), `morph-looks-${process.pid}-${crypto.randomUUID().slice(0, 8)}`);
     this.ffmpeg = ffmpeg;
@@ -52,8 +55,8 @@ class Engine extends EventEmitter {
   }
 
   view(item) {
-    const { id, tool, name, bytes, state, percent, error, blocked, scanned, outBytes, label, media, after } = item;
-    return { id, tool, name, bytes, state, percent, error, blocked, scanned, outBytes, label, media, compare: Boolean(after) };
+    const { id, tool, name, bytes, state, percent, error, blocked, scanned, outBytes, label, media, after, elsewhere } = item;
+    return { id, tool, name, bytes, state, percent, error, blocked, scanned, outBytes, label, media, elsewhere, compare: Boolean(after) };
   }
   change(item, values) {
     if (this.items.get(item.id) !== item) return;
@@ -276,19 +279,22 @@ class Engine extends EventEmitter {
       stop.signal.throwIfAborted();
       for (const item of items) await readable(item.path);
       const report = (percent) => { const p = Math.min(99, Math.floor(percent)); if (p > items[0].percent) all({ percent: p }); };
-      const attempt = (parent) => {
-        fs.mkdirSync(parent, { recursive: true });
-        hold = fs.mkdtempSync(path.join(parent, HOLD));
-        return this.convert({ ...job, hold, report });
-      };
+      const enter = (parent) => { fs.mkdirSync(parent, { recursive: true }); hold = fs.mkdtempSync(path.join(parent, HOLD)); };
+      // Windows can close a folder to apps it doesn't know. That must never cost anyone their file, or
+      // send them looking through settings: the next folder is used, and the window says which.
+      const homes = this.homes(job.folder);
+      while (!hold) {
+        try { enter(homes[0]); } catch (e) { this.turnedAway(homes, e); }
+      }
       let made;
-      try { made = await attempt(job.folder); } catch (e) {
-        if (!hold || stop.signal.aborted || e instanceof Problem || startFailed(e) || !REFUSED.test(`${e.code || ''} ${e.message}`)) throw e;
+      try { made = await this.convert({ ...job, hold, report }); } catch (e) {
+        if (stop.signal.aborted || e instanceof Problem || startFailed(e) || !REFUSED.test(`${e.code || ''} ${e.message}`)) throw e;
         // Ransomware protection may trust MorphKit in this folder but not FFmpeg. So the work is done in
         // MorphKit's own folder instead, and only the finished file goes to the chosen one.
         console.error(String(e.message).slice(-500));
         clear(hold);
-        made = await attempt(this.looks);
+        enter(this.looks);
+        made = await this.convert({ ...job, hold, report });
       }
       stop.signal.throwIfAborted();
       // The result must really be what was asked for before it's saved.
@@ -299,12 +305,18 @@ class Engine extends EventEmitter {
       const base = safeName(path.basename(items[0].path, path.extname(items[0].path))) + ending;
       const outBytes = made.reduce((sum, f) => sum + fs.statSync(f).size, 0);
       let output;
-      if (made.length === 1) output = await place(made[0], job.folder, base);
-      else {
-        output = freePath(job.folder, base, '');
-        for (const file of made) await place(file, output, '');
+      while (!output) {
+        let moved = 0;
+        try {
+          const target = made.length === 1 ? await place(made[0], homes[0], base) : freePath(homes[0], base, '');
+          if (made.length > 1) for (const file of made) { await place(file, target, ''); moved++; }
+          output = target;
+        } catch (e) {
+          if (moved) throw e; // some pages are already there
+          this.turnedAway(homes, e);
+        }
       }
-      items.forEach((i) => { i.output = output; });
+      items.forEach((i) => { i.output = output; i.elsewhere = homes[0] === job.folder ? '' : homes[0]; });
       items.forEach((i, n) => this.change(i, {
         state: 'done', percent: 100, outBytes,
         label: made.length > 1 ? `${made.length} pictures` : items.length > 1 ? `Page ${n + 1} of ${items.length}` : i.newSize ? i.newSize.replace('x', ' × ') : '',
@@ -320,6 +332,20 @@ class Engine extends EventEmitter {
     } finally {
       clear(hold);
     }
+  }
+
+  // The chosen folder, then the spare ones. A folder that said no is left alone for a minute, so that
+  // a long list of files doesn't bring a warning from Windows for each.
+  homes(folder) {
+    const homes = [...new Set([folder, ...this.spares])];
+    const open = homes.filter((h) => !(Date.now() - this.refused.get(h) < 60000));
+    return open.length ? open : homes;
+  }
+  // Moves on to the next folder, or gives up when there is none or another folder wouldn't help.
+  turnedAway(homes, e) {
+    if (homes.length < 2 || e.code === 'ENOSPC') throw e;
+    console.error(String(e.message).slice(-500));
+    this.refused.set(homes.shift(), Date.now());
   }
 
   // Makes the new files inside the holding folder and returns where they are.
@@ -447,7 +473,7 @@ class Engine extends EventEmitter {
   }
   // Something about a finished file was changed, so it can be made again. The first result is kept.
   again(toolId, id) {
-    for (const item of this.items.values()) if (item.tool === toolId && item.state === 'done' && item.media && (!id || item.id === id)) this.change(item, { state: 'ready', percent: 0, label: '' });
+    for (const item of this.items.values()) if (item.tool === toolId && item.state === 'done' && item.media && (!id || item.id === id)) this.change(item, { state: 'ready', percent: 0, label: '', elsewhere: '' });
   }
   remove(id) {
     const item = this.items.get(id);

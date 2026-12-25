@@ -333,8 +333,8 @@ test('Defender really scans, and its answers are understood', async () => {
 });
 
 // Runs one PNG to JPG conversion and returns the finished file entry. before() runs once the scan has passed.
-async function save(out, { ffmpeg = FFMPEG, change = () => {}, before = () => {}, tool = 'png-jpg', source = f('see through.png') } = {}) {
-  const engine = new Engine({ ffmpeg, guard });
+async function save(out, { ffmpeg = FFMPEG, spares, change = () => {}, before = () => {}, tool = 'png-jpg', source = f('see through.png') } = {}) {
+  const engine = new Engine({ ffmpeg, guard, spares });
   change(engine);
   const wait = (...states) => new Promise((resolve) => engine.on('item', (i) => states.includes(i.state) && resolve(i)));
   const scanned = wait('ready', 'failed');
@@ -380,6 +380,29 @@ test('saves while another program holds on to the new file', async (t) => {
   const files = fs.readdirSync(out).filter((n) => !n.startsWith('.')).sort();
   assert.deepEqual(files, ['see through 2.jpg', 'see through.jpg']);
   for (const n of files) assert.equal(sniff(fs.readFileSync(path.join(out, n))), 'jpg');
+});
+
+test('a folder closed to MorphKit never costs anyone their file', async (t) => {
+  const closed = path.join(dir, 'protected'), spare = path.join(dir, 'spare'), second = path.join(dir, 'second spare');
+  const jpgs = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((n) => n.endsWith('.jpg')) : []);
+  fs.mkdirSync(closed);
+  // Refused at the door, the way ransomware protection does it.
+  const make = fs.mkdtempSync;
+  const door = t.mock.method(fs, 'mkdtempSync', (p, ...a) => { if (p.startsWith(closed)) throw REFUSAL(); return make(p, ...a); });
+  let item = await save(closed, { spares: [spare, second] });
+  assert.deepEqual([item.error || item.state, item.elsewhere], ['done', spare]);
+  assert.deepEqual([jpgs(closed), jpgs(spare)], [[], ['see through.jpg']]);
+  door.mock.restore();
+  // Refused only when the finished file arrives, and the first spare folder is closed as well.
+  const open = fs.openSync;
+  const slot = t.mock.method(fs, 'openSync', (p, ...a) => { if (String(p).startsWith(closed) || String(p).startsWith(spare)) throw REFUSAL(); return open(p, ...a); });
+  item = await save(closed, { spares: [spare, second] });
+  assert.deepEqual([item.error || item.state, item.elsewhere, jpgs(second)], ['done', second, ['see through.jpg']]);
+  // With nowhere left, it says so.
+  assert.match((await save(closed, { spares: [spare] })).error, /saving in this folder/);
+  slot.mock.restore();
+  item = await save(closed, { spares: [spare] });
+  assert.deepEqual([item.state, item.elsewhere, jpgs(closed)], ['done', '', ['see through.jpg']], 'the chosen folder comes first');
 });
 
 test('says what was really refused', async () => {
