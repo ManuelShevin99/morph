@@ -1,6 +1,7 @@
 // Runs every converter on real files, start to finish.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -329,4 +330,68 @@ test('Defender really scans, and its answers are understood', async () => {
   assert.equal((await fake(2, 'found 1 threats')).blocked, true);
   assert.deepEqual([(await fake(2, 'hr = 0x80508007')).ok, (await fake(-1, '')).ok], [false, false]);
   assert.equal(sniff(Buffer.from('MZ' + ' '.repeat(20))), null);
+});
+
+// Runs one PNG to JPG conversion and returns the finished file entry. before() runs once the scan has passed.
+async function save(out, { ffmpeg = FFMPEG, change = () => {}, before = () => {}, tool = 'png-jpg', source = f('see through.png') } = {}) {
+  const engine = new Engine({ ffmpeg, guard });
+  change(engine);
+  const wait = (...states) => new Promise((resolve) => engine.on('item', (i) => states.includes(i.state) && resolve(i)));
+  const scanned = wait('ready', 'failed');
+  engine.add(tool, [source]);
+  await scanned; await before();
+  const finished = wait('done', 'failed');
+  engine.start(tool, {}, out);
+  const item = await finished;
+  engine.shutdown();
+  return item;
+}
+const REFUSAL = () => Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+
+test('saves where only MorphKit itself may write, not FFmpeg', async () => {
+  const out = path.join(dir, 'ffmpeg not allowed');
+  const item = await save(out, { change: (engine) => {
+    const run = engine.ffmpegRun.bind(engine);
+    engine.ffmpegRun = (args, o) => (args.at(-1).startsWith(out) ? Promise.reject(new Error('out.jpg: Permission denied')) : run(args, o));
+  } });
+  assert.equal(item.error || item.state, 'done');
+  assert.equal(sniff(fs.readFileSync(path.join(out, 'see through.jpg'))), 'jpg');
+});
+
+test('makes PDF pages where only MorphKit itself may write', async (t) => {
+  const out = path.join(dir, 'pdf reader not allowed'), real = fs.mkdtempSync;
+  // The first working folder vanishes, which is how protected folders look to the PDF reader.
+  let first = true;
+  t.mock.method(fs, 'mkdtempSync', (...a) => { const made = real(...a); if (first && made.startsWith(out)) { first = false; fs.rmdirSync(made); } return made; });
+  const made = await convert('jpg-pdf', ['photo.jpg']);
+  const item = await save(out, { tool: 'pdf-png', source: made.files[0] });
+  assert.equal(item.error || item.state, 'done');
+  assert.equal(first, false);
+});
+
+test('saves while another program holds on to the new file', async (t) => {
+  const real = fs.promises.rename;
+  let refusals = 2;
+  t.mock.method(fs.promises, 'rename', (...a) => (refusals-- > 0 ? Promise.reject(REFUSAL()) : real(...a)));
+  const out = path.join(dir, 'held');
+  assert.equal((await save(out)).state, 'done');
+  refusals = Infinity; // nothing may ever be moved here
+  assert.equal((await save(out)).state, 'done');
+  const files = fs.readdirSync(out).filter((n) => !n.startsWith('.')).sort();
+  assert.deepEqual(files, ['see through 2.jpg', 'see through.jpg']);
+  for (const n of files) assert.equal(sniff(fs.readFileSync(path.join(out, n))), 'jpg');
+});
+
+test('says what was really refused', async () => {
+  // A program that is not there fails to start the same way as one an antivirus has stopped.
+  assert.match((await save(path.join(dir, 'no start'), { ffmpeg: path.join(dir, 'gone', 'ffmpeg.exe') })).error, /stopped from starting/);
+  if (process.platform !== 'win32') return;
+  const me = execFileSync('whoami', { encoding: 'utf8' }).trim(), icacls = (...a) => execFileSync('icacls', a, { stdio: 'ignore' });
+  const locked = f('locked.png'), closed = path.join(dir, 'closed');
+  fs.copyFileSync(f('see through.png'), locked); fs.mkdirSync(closed);
+  try {
+    assert.match((await save(path.join(dir, 'unread'), { source: locked, before: () => icacls(locked, '/deny', `${me}:(RD)`) })).error, /open the original/);
+    icacls(closed, '/deny', `${me}:(WD,AD)`);
+    assert.match((await save(closed)).error, /saving in this folder/);
+  } finally { icacls(locked, '/reset'); icacls(closed, '/reset'); }
 });

@@ -21,6 +21,19 @@ const SAFE_INPUT = ['-protocol_whitelist', 'file', '-format_whitelist',
 
 class Problem extends Error {} // its message is already written for people
 
+// What programs say when a folder is closed to them. Some protection makes the folder seem to be missing.
+const REFUSED = /Permission denied|EACCES|EPERM|No such file|PDF reader stopped/i;
+// FFmpeg, or Windows' own PDF reader, was stopped before it could begin. That has nothing to do with the folder.
+const startFailed = (e) => /^spawn/.test(e.syscall || '');
+const NOT_STARTED = 'A part of MorphKit was stopped from starting, most likely by your antivirus. Allow MorphKit there, then try again.';
+const clear = (hold) => { if (hold) fs.rm(hold, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }, () => {}); };
+async function readable(file) {
+  try { await (await fs.promises.open(file, 'r')).close(); } catch (e) {
+    if (e.code === 'ENOENT') throw new Problem('This file has been moved or deleted.');
+    throw REFUSED.test(e.code) ? new Problem('MorphKit isn’t allowed to open the original file. Copy it to another folder, then add the copy.') : e;
+  }
+}
+
 class Engine extends EventEmitter {
   // drawSvg(bytes, longest side) -> PNG bytes. Vector art is drawn by the app's own sealed-off window.
   // looks: a private folder for preview copies, emptied when the app closes.
@@ -91,7 +104,7 @@ class Engine extends EventEmitter {
     try { item.media = await this.measure(item, studio); return !item.stop.signal.aborted; } catch (e) {
       if (item.stop.signal.aborted) return false;
       item.kind = null; // nothing to try again: the file itself is the trouble
-      this.change(item, { state: 'failed', error: e instanceof Problem ? e.message : explain(e.message) });
+      this.change(item, { state: 'failed', error: e instanceof Problem ? e.message : startFailed(e) ? NOT_STARTED : explain(e.message) });
       return false;
     }
   }
@@ -261,10 +274,22 @@ class Engine extends EventEmitter {
       // Scanned earlier, but if the file has changed since then, it has to pass again.
       for (const item of items) if ((await stamp(item.path)) !== item.stamp && !(await this.scan(item))) throw new Problem(item.error);
       stop.signal.throwIfAborted();
-      fs.mkdirSync(job.folder, { recursive: true });
-      hold = fs.mkdtempSync(path.join(job.folder, HOLD));
+      for (const item of items) await readable(item.path);
       const report = (percent) => { const p = Math.min(99, Math.floor(percent)); if (p > items[0].percent) all({ percent: p }); };
-      const made = await this.convert({ ...job, hold, report });
+      const attempt = (parent) => {
+        fs.mkdirSync(parent, { recursive: true });
+        hold = fs.mkdtempSync(path.join(parent, HOLD));
+        return this.convert({ ...job, hold, report });
+      };
+      let made;
+      try { made = await attempt(job.folder); } catch (e) {
+        if (!hold || stop.signal.aborted || e instanceof Problem || startFailed(e) || !REFUSED.test(`${e.code || ''} ${e.message}`)) throw e;
+        // Ransomware protection may trust MorphKit in this folder but not FFmpeg. So the work is done in
+        // MorphKit's own folder instead, and only the finished file goes to the chosen one.
+        console.error(String(e.message).slice(-500));
+        clear(hold);
+        made = await attempt(this.looks);
+      }
       stop.signal.throwIfAborted();
       // The result must really be what was asked for before it's saved.
       const made0 = path.extname(made[0]).slice(1);
@@ -289,11 +314,11 @@ class Engine extends EventEmitter {
       else {
         if (!(e instanceof Problem)) console.error(String(e.message || e).slice(-1500));
         const failed = items.find((i) => i.state === 'failed');
-        const error = e instanceof Problem ? e.message : explain(`${e.code || ''} ${e.message}`);
+        const error = e instanceof Problem ? e.message : startFailed(e) ? NOT_STARTED : explain(`${e.code || ''} ${e.message}`);
         items.forEach((i) => { if (i !== failed) this.change(i, { state: failed ? 'ready' : 'failed', percent: 0, error: failed ? '' : error }); });
       }
     } finally {
-      if (hold) fs.rm(hold, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }, () => {});
+      clear(hold);
     }
   }
 
