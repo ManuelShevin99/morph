@@ -19,6 +19,8 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest, script: 'build:win' }
+          # The closest GitHub has to Windows 10.
+          - { name: Windows-older, os: windows-2022, script: 'build:win' }
           - { name: Windows-Store, os: windows-latest, script: 'build:store-test' }
           - { name: Mac-Apple-chip, os: macos-26, script: 'build:mac' }
           - { name: Mac-Intel, os: macos-26-intel, script: 'build:mac' }
@@ -30,6 +32,8 @@ jobs:
         shell: bash
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # Mac apps are otherwise left unsigned in pull requests, and then don't open. No certificate is involved.
+      CSC_FOR_PULL_REQUEST: 'true'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -44,10 +48,17 @@ jobs:
       - name: Get FFmpeg and the AI, and check their fingerprints
         run: node scripts/get-parts.mjs
       - run: npm test
+        if: runner.os != 'Windows'
+      # Not in Git Bash: as administrator it may open folders that are closed to everyone, and so may the
+      # programs it starts. Tests about closed folders would prove nothing.
+      - name: Run npm test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: npm test
       - run: npm run ${{ matrix.script }}
 
       - name: Install the download and use it (Windows)
-        if: matrix.name == 'Windows'
+        if: matrix.name == 'Windows' || matrix.name == 'Windows-older'
         run: |
           powershell -NoProfile -Command "Start-Process -Wait -FilePath (Get-Item dist/MorphKit-*-Windows-Setup.exe).FullName -ArgumentList '/S'"
           app="$(cygpath "$LOCALAPPDATA")/Programs/morphkit/MorphKit.exe"
@@ -76,7 +87,7 @@ jobs:
             tried/certification.xml
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
-        if: matrix.name != 'Windows-Store'
+        if: matrix.name != 'Windows-Store' && matrix.name != 'Windows-older'
         with:
           name: MorphKit-${{ matrix.name }}
           path: |

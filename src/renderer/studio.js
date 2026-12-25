@@ -35,7 +35,7 @@ function syncStudio() {
 // An editor's page before it has a file.
 function drawEmpty() {
   if (!tool.studio || current()) return;
-  const what = { image: 'a picture', video: 'a video', audio: 'a sound' }[tool.studio];
+  const what = { image: 'a picture', video: 'a video', audio: 'a sound', privacy: 'a photo or video' }[tool.studio];
   const opening = mine().some((i) => i.state === 'opening');
   $('studio-name').textContent = $('studio-name').title = tool.name;
   $('studio-sum').textContent = '';
@@ -53,6 +53,7 @@ function unload() {
   $('clip').load();
   $('still').removeAttribute('src');
   $('after').removeAttribute('src');
+  $('report-look').removeAttribute('src');
   $('studio').classList.remove('comparing');
 }
 
@@ -65,7 +66,7 @@ function drawStudio(item) {
     tried = false;
     $('stage').classList.remove('ready');
     $('stage-note').textContent = 'Opening preview';
-    if (video) { $('clip').src = mediaUrl(item.id); $('strip').replaceChildren(); $('trim-reset').textContent = 'Whole video'; } else if (audio) { $('clip').src = mediaUrl(item.id); $('strip').replaceChildren(el('canvas', 'on')); $('trim-reset').textContent = 'Whole sound'; } else $('still').src = mediaUrl(item.id);
+    if (tool.studio === 'privacy') $('report-look').src = mediaUrl(item.id); else if (video) { $('clip').src = mediaUrl(item.id); $('strip').replaceChildren(); $('trim-reset').textContent = 'Whole video'; } else if (audio) { $('clip').src = mediaUrl(item.id); $('strip').replaceChildren(el('canvas', 'on')); $('trim-reset').textContent = 'Whole sound'; } else $('still').src = mediaUrl(item.id);
   }
   layout();
   if (video || audio) drawTrim();
@@ -76,6 +77,7 @@ function layout() {
   const item = current();
   if (!item) return;
   const { media } = item;
+  if (tool.studio === 'privacy') { drawReport(item); return; }
   if (tool.studio === 'audio') {
     const { from, to } = editOf(item.id);
     $('clip').muted = false;
@@ -119,6 +121,23 @@ function layout() {
   const long = (edit.to || media.duration) - edit.from;
   $('studio-sum').textContent = `${media.width} × ${media.height}  →  ${out.width} × ${out.height}${media.duration ? `  ·  ${short(long)}` : ''}`;
   if (whole) paintBackdrop();
+}
+
+/* ---------- What a file gives away ---------- */
+function drawReport({ media, state }) {
+  const { found, video } = media, o = choices(), done = state === 'done', what = video ? 'video' : 'photo';
+  const stays = (id) => (id === 'when' && o.date === 'keep') || (id === 'name' && o.name === 'keep');
+  const kept = found.filter((d) => stays(d.id)).length, going = found.length - kept;
+  $('studio-sum').textContent = '';
+  $('report-title').textContent = done ? (going ? `${plural(going, 'private detail')} removed` : 'Your clean copy is ready') : found.length ? `This ${what} gives away ${plural(found.length, 'thing')}` : `Nothing private found in this ${what}`;
+  $('report-text').textContent = done ? `The ${video ? 'picture and sound are' : 'picture is'} exactly the same. Your original still has everything.` : found.length ? `Anyone you send it to can read this. What the ${what} shows isn’t checked.` : `What the ${what} shows isn’t checked.`;
+  $('report-list').replaceChildren(...found.map((d) => {
+    const stay = stays(d.id), card = el('li', `fact${stay ? ' stays' : ''}`), words = el('strong', '', d.value), fate = el('span', 'fate');
+    words.title = d.value;
+    fate.append(icon(stay ? 'alert' : done ? 'check' : 'close'), el('span', '', stay ? 'Stays in the copy' : done ? 'Removed' : 'Will be removed'));
+    card.append(el('em', '', d.name), words, fate);
+    return card;
+  }));
 }
 
 // The sound as bars. Fades are drawn into it, so the shape on screen is the sound that gets saved.
@@ -506,6 +525,8 @@ function startStudio() {
     $('stage').classList.add('ready');
     layout(); drawTrim(); seek(editOf(loaded).from); drawStrip(v.src);
   };
+  $('report-look').onload = () => { $('report').classList.add('seen'); };
+  $('report-look').onerror = () => { $('report').classList.remove('seen'); };
   $('still').onload = () => { $('stage').classList.add('ready'); layout(); };
   $('still').onerror = () => { if ($('still').getAttribute('src')) $('stage-note').textContent = 'This picture can’t be previewed, but it can still be resized.'; };
   const watch = new ResizeObserver(layout);
