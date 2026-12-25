@@ -10,6 +10,7 @@ const { scaled, percentOf, tooLarge } = require('./renderer/shape');
 const { kindOf, kindFits } = require('./kinds');
 const { place, freePath, safeName } = require('./files');
 const { parseProbe, toVideo, toAudio, toPicture, toGif, toEdit, fromPixels, toCrop, croppedType, toLook, toSize, resizedType, explain } = require('./recipes');
+const { hiddenTags, forget, quietPng } = require('./private');
 const { picturesToPdf, pdfToPictures, orientation } = require('./pdf');
 
 const HOLD = '.morph-';
@@ -304,6 +305,7 @@ class Engine extends EventEmitter {
       const made0 = path.extname(made[0]).slice(1);
       const want = tool.studio === 'image' ? made0 : tool.studio === 'audio' ? { mp3: 'mpa', m4a: 'mp4', opus: 'ogg' }[made0] || made0 : { MP4: 'mp4', MOV: 'mp4', WEBM: 'mkv', MKV: 'mkv', MP3: 'mpa', M4A: 'mp4' }[tool.to] || tool.to.toLowerCase();
       for (const file of made) if ((await kindOf(file)) !== want) throw new Error('corrupt');
+      for (const file of made) if (/\.(png|ico)$/.test(file)) await quietPng(file);
       const ending = !tool.studio ? '' : tool.studio === 'video' ? ' (edited)' : tool.studio === 'audio' ? ' (cropped)' : ` (${items[0].newSize})`;
       const base = safeName(path.basename(items[0].path, path.extname(items[0].path))) + ending;
       const outBytes = made.reduce((sum, f) => sum + fs.statSync(f).size, 0);
@@ -412,19 +414,19 @@ class Engine extends EventEmitter {
       if (item.edit.from >= item.media.duration) throw new Problem('The start time is past the end of this sound.');
       const type = croppedType(info, options), made = path.join(hold, `out.${type}`);
       const { args, length } = toCrop(info, options, item.edit, type, item.media);
-      await this.ffmpegRun([...SAFE_INPUT, '-i', item.path, ...args, made], { stop, seconds: length, report });
+      await this.ffmpegRun([...SAFE_INPUT, '-i', item.path, ...args, ...forget(info.hidden, true), made], { stop, seconds: length, report });
       return [made];
     }
     if (tool.category === 'audio') {
       if (!info.audio) throw new Problem('There’s no sound in this file.');
-      await this.ffmpegRun([...SAFE_INPUT, '-i', item.path, ...toAudio(info, tool, options), out], { stop, seconds: info.duration, report });
+      await this.ffmpegRun([...SAFE_INPUT, '-i', item.path, ...toAudio(info, tool, options), ...forget(info.hidden, true), out], { stop, seconds: info.duration, report });
       return [out];
     }
     if (!info.video) throw new Problem('There’s no picture in this file, only sound.');
     if (tool.studio === 'video') {
       if (info.duration && item.edit.from >= info.duration) throw new Problem('The start time is past the end of this video.');
       const { before, args, seconds } = toEdit(info, options, item.edit);
-      await this.ffmpegRun([...before, ...SAFE_INPUT, '-i', item.path, ...args, out], { stop, seconds: seconds || item.media.duration, report });
+      await this.ffmpegRun([...before, ...SAFE_INPUT, '-i', item.path, ...args, ...forget(info.hidden), out], { stop, seconds: seconds || item.media.duration, report });
       return [out];
     }
     if (tool.to === 'GIF') {
@@ -436,13 +438,14 @@ class Engine extends EventEmitter {
       await this.ffmpegRun([...before, ...SAFE_INPUT, '-i', item.path, ...second, out], { stop, seconds, report: (p) => report(40 + p * 0.6) });
       return [out];
     }
-    await this.ffmpegRun([...SAFE_INPUT, '-i', item.path, ...toVideo(info, tool, options), out], { stop, seconds: info.duration, report });
+    await this.ffmpegRun([...SAFE_INPUT, '-i', item.path, ...toVideo(info, tool, options), ...forget(info.hidden), out], { stop, seconds: info.duration, report });
     return [out];
   }
 
   async probe(file, stop) {
     const { log } = await this.ffmpegRun([...SAFE_INPUT, '-i', file], { stop, probe: true });
     const info = parseProbe(log);
+    info.hidden = hiddenTags(log);
     if (!info.video && !info.audio) throw new Error(log);
     return info;
   }
